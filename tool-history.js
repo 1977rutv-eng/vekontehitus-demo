@@ -25,14 +25,16 @@ function maintenance(t, today) {
   return {kind: 'scheduled', label: 'Следующее обслуживание · ' + date};
 }
 
-async function allRows(query) {
+async function allRows(query, current = () => true) {
   const size = 500;
   const results = [];
-  for (let offset = 0; ; offset += size) {
+  for (let offset = 0; current(); offset += size) {
     const rows = check(await query().range(offset, offset + size - 1));
+    if (!current()) return [];
     results.push(...rows);
     if (rows.length < size) return results;
   }
+  return [];
 }
 
 const transferHistoryLabels = {
@@ -42,7 +44,7 @@ const transferHistoryLabels = {
   transfer_cancelled: 'Передача отменена'
 };
 
-function timeline(t, movements, services) {
+function timeline(t, movements, services, transferNotes = new Map()) {
   const requests = new Map(movements.filter(e => e.action === 'transfer_requested' && e.details?.transfer_id)
     .map(e => [e.details.transfer_id, e.details]));
   const events = movements.map(e => {
@@ -52,7 +54,8 @@ function timeline(t, movements, services) {
       date: e.created_at,
       title: transferHistoryLabels[e.action] || 'Запись журнала',
       employee: e.employee_id,
-      route
+      route,
+      note: e.action === 'transfer_requested' ? transferNotes.get(details.transfer_id) : null
     };
   });
   events.push(...services.map(e => ({
@@ -65,24 +68,30 @@ function timeline(t, movements, services) {
   return events.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
 }
 
-async function loadToolHistory(tool, output) {
+async function loadToolHistory(tool, output, current) {
+  if (!current()) return;
   output.textContent = 'Загрузка истории…';
   try {
     const order = query => query.eq('tool_id', tool.id).order('created_at', {ascending: false}).order('id', {ascending: false});
-    const [movements, services] = await Promise.allSettled([
-      allRows(() => order(db.from('tool_history').select('id,employee_id,action,details,created_at'))),
-      allRows(() => order(db.from('tool_service_events').select('id,employee_id,status,notes,created_at')))
+    const [movements, services, participants, transfers] = await Promise.allSettled([
+      allRows(() => order(db.from('tool_history').select('id,employee_id,action,details,created_at')), current),
+      allRows(() => order(db.from('tool_service_events').select('id,employee_id,status,notes,created_at')), current),
+      Promise.resolve(db.rpc('get_tool_history_participants', {p_tool_id: tool.id})).then(check),
+      allRows(() => order(db.from('transfers').select('id,notes')), current)
     ]);
-    if (!output.isConnected) return;
-    const complete = movements.status === 'fulfilled' && services.status === 'fulfilled';
-    const events = timeline(tool, movements.value || [], services.value || []);
+    if (!current() || !output.isConnected) return;
+    const complete = [movements, services, participants, transfers].every(result => result.status === 'fulfilled');
+    const names = new Map((participants.value || []).map(e => [e.id, e.name]));
+    const name = id => names.get(id) || holderName(id);
+    const notes = new Map((transfers.value || []).map(e => [e.id, e.notes]));
+    const events = timeline(tool, movements.value || [], services.value || [], notes);
     output.innerHTML = (complete ? '' : '<p class="error">Часть истории недоступна.</p><button class="alt" type="button">Повторить загрузку</button>') +
       '<ol class="timeline">' + events.map(e => `<li><h3>${E(e.title)}</h3>
-        <small><time datetime="${E(e.date)}">${E(tallinnTime.format(new Date(e.date)))}</time>${e.employee ? ' · ' + E(holderName(e.employee)) : ''}</small>
-        ${e.route ? '<p>' + E(holderName(e.route.from)) + ' → ' + E(holderName(e.route.to)) + '</p>' : ''}
+        <small><time datetime="${E(e.date)}">${E(tallinnTime.format(new Date(e.date)))}</time>${e.employee ? ' · ' + E(name(e.employee)) : ''}</small>
+        ${e.route ? '<p>' + E(name(e.route.from)) + ' → ' + E(name(e.route.to)) + '</p>' : ''}
         ${e.note ? '<p class="event-note">' + E(e.note) + '</p>' : ''}</li>`).join('') + '</ol>';
-    if (!complete) output.querySelector('button').onclick = () => loadToolHistory(tool, output);
+    if (!complete) output.querySelector('button').onclick = () => loadToolHistory(tool, output, current);
   } catch {
-    if (output.isConnected) output.textContent = 'Не удалось показать историю инструмента.';
+    if (current() && output.isConnected) output.textContent = 'Не удалось показать историю инструмента.';
   }
 }
