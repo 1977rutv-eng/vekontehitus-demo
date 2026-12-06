@@ -125,6 +125,18 @@ mv "$scratch/label.png" "$scratch/restored/fixture/label.png"
 verify_photos
 echo 'DATABASE AND PHOTO RESTORE PASSED (synthetic data)'
 
+mkdir "$scratch/laptop-backup"
+cp "$scratch/vekont.dump" "$scratch/laptop-backup/vekont.dump"
+cp -R "$scratch/source" "$scratch/laptop-backup/tool-photos"
+bash "$repo/tests/check-laptop-backup.sh" "$scratch/laptop-backup"
+gzip "$scratch/laptop-backup/vekont.dump"
+rm "$scratch/laptop-backup/tool-photos/fixture/label.png"
+if bash "$repo/tests/check-laptop-backup.sh" "$scratch/laptop-backup" > "$scratch/incomplete.log" 2>&1; then
+  echo 'Laptop checker accepted a backup with a missing photo' >&2
+  exit 1
+fi
+grep -Fq 'RESTORE CHECK INCOMPLETE' "$scratch/incomplete.log"
+
 release_acl() {
   pg -d vekont_restored -At <<'SQL'
 select jsonb_build_object(
