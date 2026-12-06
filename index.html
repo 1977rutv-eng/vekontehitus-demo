@@ -152,6 +152,7 @@ async function save(e,id){
   try{
     await runWrite('Сохранение…',async()=>{
       const uploaded=[];
+      let cardWriteStarted=false;
       try{
         for(const [key,file] of selectedPhotos){
           const blob=await compress(file);
@@ -162,9 +163,16 @@ async function save(e,id){
           data[key==='photo'?'photo_path':'label_photo_path']=path;
         }
         if(profile!==employee)return;
+        cardWriteStarted=true;
         row=check(await (id?db.from('tools').update(data).eq('id',id):db.from('tools').insert(data)).select().single());
       }catch(error){
-        if(profile===employee&&uploaded.length)await db.storage.from('tool-photos').remove(uploaded);
+        if(cardWriteStarted){
+          // A lost response can hide a committed write. Keep any referenced files intact.
+          throw new Error('Сохранение не подтверждено. Проверь карточку в списке перед повторной попыткой.', {cause:error});
+        }
+        if(profile===employee&&uploaded.length){
+          await Promise.resolve(db.storage.from('tool-photos').remove(uploaded)).catch(()=>{});
+        }
         throw error;
       }
     },()=>list(null,'Сохранено: '+inv(row)));

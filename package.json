@@ -1,0 +1,12 @@
+{
+  "name": "vekont-tools-release-checks",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "playwright": "1.65.2",
+    "qrcode-generator": "1.4.4"
+  }
+}
