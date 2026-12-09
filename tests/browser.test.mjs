@@ -12,36 +12,78 @@ const files = new Map(await Promise.all(
 ));
 const qr = await readFile(require.resolve('qrcode-generator'), 'utf8');
 
-function fakeSupabase() {
+function fakeSupabase(options) {
   const account = {id: 'admin', name: 'Тестовый администратор', role: 'admin', active: true};
-  const tool = {id: 'tool', inventory_number: 1, name: 'Лазер', holder_id: 'admin', created_at: '2026-11-01T10:00:00Z'};
+  const worker={id:'worker', name:'Тестовый рабочий', role:'worker', active:true};
+  const foreman={id:'foreman', name:'Тестовый бригадир', role:'foreman', active:true};
+  const tool = {id: 'tool', inventory_number: 1, name: 'Лазер', holder_id: 'admin', created_at: '2026-11-01T10:00:00Z',
+    ...(options.pictures?{photo_path:'fixture/tool.jpg',label_photo_path:'fixture/label.jpg'}:{})};
   const movements = Array.from({length: 501}, (_, i) => ({
+    tool_id: 'tool',
     created_at: new Date(Date.UTC(2026, 11, 1, 0, i)).toISOString(),
     action: 'transfer_requested',
     employee_id: 'former',
     details: {transfer_id: 'transfer', from: 'admin', to: 'former'}
   }));
   const state = window.fixture = {
-    employee: account, session: true, failNames: true, historyPages: [], removed: [],
-    uploaded: [], cardWrites: [], failUploadAt: 0, loseWriteResponse: false
+    employee: {...({admin:account,worker,foreman}[options.role||'admin']), active:!options.inactive}, session: true, failNames: true, historyPages: [], removed: [],
+    uploaded: [], cardWrites: [], uploadAttempts:0, failUploadAt: 0, loseWriteResponse: false,
+    failCatalog:false, reads:[], signed:[], brokenPicture:options.pictures, failQr:options.failQr, rpcs:[],
+    tools:[tool,...Array.from({length:options.inventory||0},(_,i)=>({...tool,id:'extra'+i,inventory_number:i+2,name:'Дрель '+i}))],
+    transfers:[
+      {id:'transfer',tool_id:tool.id,notes:'Тестовое примечание',status:'confirmed',created_at:'2026-11-01T10:00:00Z'},
+      ...Array.from({length:options.closed||0},(_,i)=>({id:'closed'+i,tool_id:tool.id,sender_id:'admin',
+        recipient_id:'worker',status:'confirmed',created_at:'2026-11-03T10:00:00Z'})),
+      ...(options.pending?Array.from({length:options.pendingCount||1},(_,i)=>({id:i?'pending'+i:'pending',
+        tool_id:tool.id,sender_id:'admin',recipient_id:i?'foreman':'worker',
+        status:options.openEnum||'pending',created_at:'2026-11-02T10:00:00Z'})):[])
+    ]
   };
   const ok = data => ({data});
   const data = table => ({
-    employees: account, tools: [tool], tool_history: movements, tool_service_events: [],
-    transfers: [{id: 'transfer', notes: 'Тестовое примечание'}]
+    employees:[state.employee], tools:state.tools, tool_history:movements, tool_service_events:[],
+    transfers:state.transfers
   })[table];
   function query(table) {
+    const filters=[];
+    let fields, limit=Infinity;
+    const rows=()=>data(table).filter(row=>filters.every(filter=>filter(row)));
+    let invalidEnum=false;
+    const read=(kind,from=0,to=Infinity)=>{
+      state.reads.push({table,kind,fields,from});
+      if(table==='tools'&&kind==='range'&&state.failCatalog)return {error:{message:'Не удалось обновить каталог'}};
+      if(invalidEnum)return {error:{code:'22P02',message:'invalid enum input'}};
+      return ok(rows().slice(from,Math.min(to+1,limit,table==='transfers'&&kind==='range'?from+(options.pageCap||500):Infinity)));
+    };
     return {
-      select() { return this; }, order() { return this; }, eq() { return this; },
-      maybeSingle() { return Promise.resolve(ok(data(table))); },
-      range(from, to) {
-        if (table === 'tool_history') state.historyPages.push(from);
-        return Promise.resolve(ok(data(table).slice(from, to + 1)));
+      select(value){fields=value;return this;},
+      order(){return this;},
+      eq(key,value){
+        if(table==='transfers'&&key==='status'&&options.openEnum&&value!==options.openEnum)invalidEnum=true;
+        if(table!=='employees')filters.push(row=>row[key]===value);
+        return this;
       },
-      insert(payload) { this.payload = payload; return this; },
-      single() {
+      in(key,values){
+        if(table==='transfers'&&key==='status'&&options.openEnum&&values.some(value=>value!==options.openEnum))invalidEnum=true;
+        filters.push(row=>values.includes(row[key]));return this;
+      },
+      not(key,operator,value){filters.push(row=>!value.slice(1,-1).split(',').includes(row[key]));return this;},
+      limit(value){limit=value;return this;},
+      maybeSingle(){
+        if(table==='tools'&&state.failQr)return Promise.resolve({error:{message:'Связь прервана'}});
+        const result=read('single');
+        return Promise.resolve(result.error?result:ok(result.data[0]||null));
+      },
+      range(from,to){
+        if(table==='tool_history')state.historyPages.push(from);
+        return Promise.resolve(read('range',from,to));
+      },
+      then(resolve,reject){return Promise.resolve(read('list')).then(resolve,reject);},
+      update(payload){this.payload=payload;return this;},
+      insert(payload){this.payload=payload;return this;},
+      single(){
         state.cardWrites.push(this.payload);
-        return Promise.resolve(state.loseWriteResponse ? {error: new Error('test response lost')} : ok(tool));
+        return Promise.resolve(state.loseWriteResponse?{error:new Error('test response lost')}:ok(tool));
       }
     };
   }
@@ -51,18 +93,37 @@ function fakeSupabase() {
       signOut: async () => { state.session = false; return ok(null); }
     },
     from: query,
-    rpc: async name => {
+    rpc: async (name,args) => {
       if (name === 'get_employees') {
         if (state.holdDirectory) await new Promise(resolve => { state.releaseDirectory = resolve; });
-        return ok([account]);
+        return ok([account,worker,foreman]);
+      }
+      if(name.endsWith('_tool_transfer')){
+        state.rpcs.push({name,args});
+        if(state.holdWrite)await new Promise(resolve=>{state.releaseWrite=resolve});
+        if(state.rejectWrite)return {error:{message:'Конфликт на сервере'},status:409};
+        if(name==='request_tool_transfer'){
+          state.transfers.unshift({id:'new',tool_id:args.p_tool_id,sender_id:state.employee.id,
+            recipient_id:args.p_recipient_id,notes:args.p_notes,status:'pending'});
+        }else{
+          const item=state.transfers.find(transfer=>transfer.id===args.p_transfer_id);
+          item.status=name==='cancel_tool_transfer'?'cancelled':args.p_accept?'confirmed':'rejected';
+          if(args.p_accept)tool.holder_id=item.recipient_id;
+        }
+        return state.loseWriteResponse?{error:{message:'response lost'}}:ok(null);
       }
       return state.failNames ? {error: new Error('test failure')} : ok([{id: 'former', name: 'Бывший сотрудник'}]);
     },
     storage: {from: () => ({
       upload: async path => {
-        if (state.failUploadAt === state.uploaded.length + 1) return {error: new Error('Вторая загрузка не удалась')};
+        if (state.failUploadAt === ++state.uploadAttempts) return {error: new Error('Вторая загрузка не удалась')};
         state.uploaded.push(path);
         return ok({path});
+      },
+      createSignedUrl:async path=>{
+        state.signed.push(path);
+        if(path==='fixture/tool.jpg'&&state.brokenPicture)return {error:{message:'test first picture failure'}};
+        return ok({signedUrl:'/icon-180.png'});
       },
       remove: async paths => { state.removed.push(...paths); return ok([]); }
     })}
@@ -70,12 +131,17 @@ function fakeSupabase() {
 }
 
 const types = {html:'text/html; charset=utf-8', js:'text/javascript', png:'image/png', webmanifest:'application/manifest+json'};
-async function newPage(browser, device) {
-  const page = await browser.newPage(device);
+async function newPage(browser, device, options={}) {
+  const page=await browser.newPage({...device,serviceWorkers:'block'});
+  await installRoutes(page,options);
+  return page;
+}
+
+async function installRoutes(page,options){
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     if (url.origin === 'https://cdn.jsdelivr.net' && url.pathname === '/npm/@supabase/supabase-js@2') {
-      return route.fulfill({contentType: types.js, body: '(' + fakeSupabase.toString() + ')()'});
+      return route.fulfill({contentType: types.js, body: '(' + fakeSupabase.toString() + ')(' + JSON.stringify(options) + ')' });
     }
     if (url.origin === 'https://cdn.jsdelivr.net' && url.pathname === '/npm/qrcode-generator@1.4.4/qrcode.js') {
       return route.fulfill({contentType: types.js, body: qr});
@@ -84,7 +150,6 @@ async function newPage(browser, device) {
     if (url.origin !== origin || !files.has(name)) return route.abort();
     return route.fulfill({contentType: types[name.split('.').at(-1)], body: files.get(name)});
   });
-  return page;
 }
 
 const engines = [
@@ -159,37 +224,209 @@ test('Tallinn midnight refreshes the deadline; logout discards a late directory 
   } finally { await browser.close(); }
 });
 
-test('photo cleanup only deletes uploads before the card write', async () => {
-  const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH});
-  try {
-    for (const failUpload of [true, false]) {
-      const page = await newPage(browser, devices['Desktop Chrome']);
+const openTool=page=>page.getByRole('button',{name:'Открыть',exact:true}).first().click();
+const transfersPage=page=>page.getByRole('button',{name:'Передачи',exact:false}).first().click();
+
+async function withPage(options,body){
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+  try{await body(await newPage(browser,devices['Desktop Chrome'],options))}
+  finally{await browser.close()}
+}
+
+test('photo upload retries only the failed slot, then saves both paths',()=>withPage({},async page=>{
+  await page.goto(origin);
+  await page.getByRole('button',{name:'Добавить инструмент'}).click();
+  await page.evaluate(()=>{fixture.failUploadAt=1});
+  const photo={name:'synthetic.png',mimeType:'image/png',buffer:files.get('icon-180.png')};
+  await page.locator('#photogal').setInputFiles(photo);
+  await page.locator('#labelgal').setInputFiles(photo);
+  const save=page.getByRole('button',{name:'Сохранить черновик'});
+  await save.click();
+  await expect(page.locator('#msg')).toContainText('Повторите сохранение');
+  assert.deepEqual(await page.evaluate(()=>[fixture.uploadAttempts,fixture.uploaded.length,fixture.cardWrites.length]),[2,1,0]);
+  await save.click();
+  await expect(page.locator('#msg')).toContainText('Сохранено');
+  const result=await page.evaluate(()=>fixture);
+  assert.equal(result.uploadAttempts,3);
+  assert.deepEqual([result.cardWrites[0].photo_path,result.cardWrites[0].label_photo_path].sort(),result.uploaded.sort());
+  assert.deepEqual(result.removed,[]);
+}));
+
+test('interrupted card write keeps uploaded photo and blocks repeats after reload',()=>withPage({},async page=>{
+  await page.goto(origin);
+  await page.getByRole('button',{name:'Добавить инструмент'}).click();
+  await page.evaluate(()=>{fixture.loseWriteResponse=true});
+  await page.locator('#photogal').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:files.get('icon-180.png')});
+  await page.getByRole('button',{name:'Сохранить черновик'}).click();
+  await expect(page.locator('#msg')).toContainText('Результат операции не подтверждён');
+  const result=await page.evaluate(()=>fixture);
+  assert.equal(result.cardWrites[0].photo_path,result.uploaded[0]);
+  assert.deepEqual(result.removed,[]);
+  await page.reload();
+  await expect(page.getByRole('button',{name:'Результат проверен'})).toBeVisible();
+  await page.getByRole('button',{name:'Добавить инструмент'}).click();
+  await page.locator('#photogal').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:files.get('icon-180.png')});
+  await page.getByRole('button',{name:'Сохранить черновик'}).click();
+  await expect(page.locator('#msg')).toContainText('Сначала проверьте');
+  assert.equal(await page.evaluate(()=>fixture.uploadAttempts),0);
+  page.once('dialog',dialog=>dialog.accept());
+  await page.getByRole('button',{name:'Результат проверен'}).click();
+  await expect(page.locator('#writeRecovery')).toBeHidden();
+}));
+
+test('photo reads are independent and retry only the failed picture',()=>withPage({pictures:true},async page=>{
+  await page.goto(origin);
+  await openTool(page);
+  await expect(page.getByAltText('Фото заводского номера')).toBeVisible();
+  await page.evaluate(()=>{fixture.brokenPicture=false});
+  await page.getByRole('button',{name:'Повторить · Фото инструмента'}).click();
+  await expect(page.getByAltText('Фото инструмента',{exact:true})).toBeVisible();
+  const signed=await page.evaluate(()=>fixture.signed);
+  assert.equal(signed.filter(path=>path==='fixture/tool.jpg').length,2);
+  assert.equal(signed.filter(path=>path==='fixture/label.jpg').length,1);
+}));
+
+test('an unfinished write blocks the same operation in another tab',async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+  try{
+    const context=await browser.newContext({...devices['Desktop Chrome'],serviceWorkers:'block'});
+    const first=await context.newPage();
+    const second=await context.newPage();
+    for(const page of [first,second])await installRoutes(page,{role:'worker',pending:true});
+    for(const page of [first,second]){
       await page.goto(origin);
-      await page.getByRole('button', {name:'Добавить инструмент'}).click();
-      await page.evaluate(failUpload => {
-        fixture.failUploadAt = failUpload ? 2 : 0;
-        fixture.loseWriteResponse = !failUpload;
-      }, failUpload);
-      const photo = {name: 'synthetic.png', mimeType: 'image/png', buffer: files.get('icon-180.png')};
-      await page.locator('#photogal').setInputFiles(photo);
-      if (failUpload) await page.locator('#labelgal').setInputFiles(photo);
-      await page.getByRole('button', {name:'Сохранить черновик'}).click();
-      if (failUpload) {
-        await expect(page.locator('#msg')).toContainText('Вторая загрузка не удалась');
-        const result = await page.evaluate(() => fixture);
-        assert.equal(result.uploaded.length, 1);
-        assert.deepEqual(result.removed, result.uploaded);
-        assert.equal(result.cardWrites.length, 0);
-      } else {
-        await expect(page.locator('#msg')).toContainText('Проверь карточку');
-        const result = await page.evaluate(() => fixture);
-        assert.equal(result.cardWrites[0].photo_path, result.uploaded[0]);
-        assert.deepEqual(result.removed, []);
-      }
-      await page.close();
+      await transfersPage(page);
     }
-  } finally { await browser.close(); }
+    await first.evaluate(()=>{fixture.holdWrite=true});
+    await first.getByRole('button',{name:'Получил'}).click();
+    await first.waitForFunction(()=>Boolean(fixture.releaseWrite));
+    await second.getByRole('button',{name:'Получил'}).click();
+    await expect(second.locator('#msg')).toContainText('Сначала проверьте');
+    assert.equal(await second.evaluate(()=>fixture.rpcs.length),0);
+    await first.evaluate(()=>fixture.releaseWrite());
+    await expect(first.getByText('Открытые запросы · 0')).toBeVisible();
+    await expect(second.locator('#writeRecovery')).toBeHidden();
+  }finally{await browser.close()}
 });
+
+test('server rejection leaves the transfer open and clears the local guard',()=>withPage({role:'worker',pending:true},async page=>{
+  await page.goto(origin);
+  await transfersPage(page);
+  await page.evaluate(()=>{fixture.rejectWrite=true});
+  await page.getByRole('button',{name:'Получил'}).click();
+  await expect(page.locator('#msg')).toContainText('Конфликт на сервере');
+  await expect(page.locator('#writeRecovery')).toBeHidden();
+  await expect(page.getByText('Открытые запросы · 1')).toBeVisible();
+}));
+
+test('old active transfers survive closed limit and active pagination, including a single-value enum',()=>withPage({
+  role:'worker',closed:151,pending:true,pendingCount:501,openEnum:'requested',pageCap:200
+},async page=>{
+  await page.goto(origin);
+  await transfersPage(page);
+  await expect(page.getByText('Открытые запросы · 501')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Получил'})).toHaveCount(1);
+  await expect(page.getByRole('button',{name:'Отменить запрос'})).toHaveCount(0);
+  await expect(page.locator('#view article')).toHaveCount(651);
+  assert.ok(await page.evaluate(()=>fixture.reads.some(read=>read.table==='transfers'&&read.from===400)));
+}));
+
+test('request requires recipient, rejects an existing open request and sends at most once while busy',()=>withPage({},async page=>{
+  await page.goto(origin);
+  await openTool(page);
+  await page.getByRole('button',{name:'Передать инструмент'}).click();
+  const submit=page.getByRole('button',{name:'Отправить на подтверждение'});
+  await submit.click();
+  await expect(page.locator('#msg')).toContainText('Выбери получателя');
+  await page.locator('#transferRecipient').selectOption('worker');
+  await page.evaluate(()=>Promise.all([sendTransfer('tool'),sendTransfer('tool')]));
+  await expect(page.getByText('Открытые запросы · 1')).toBeVisible();
+  await page.getByRole('button',{name:'Инструменты'}).click();
+  await openTool(page);
+  await page.getByRole('button',{name:'Передать инструмент'}).click();
+  await page.locator('#transferRecipient').selectOption('worker');
+  await submit.click();
+  await expect(page.locator('#msg')).toContainText('уже есть открытый запрос');
+  assert.deepEqual(await page.evaluate(()=>fixture.rpcs),[{name:'request_tool_transfer',
+    args:{p_tool_id:'tool',p_recipient_id:'worker',p_notes:null}}]);
+  assert.equal(await page.evaluate(()=>fixture.tools[0].holder_id),'admin');
+}));
+
+for(const [action,role,name,args,end] of [
+  ['Получил','worker','answer_tool_transfer',{p_transfer_id:'pending',p_accept:true},'confirmed'],
+  ['Отклонить','worker','answer_tool_transfer',{p_transfer_id:'pending',p_accept:false},'rejected'],
+  ['Отменить запрос','admin','cancel_tool_transfer',{p_transfer_id:'pending'},'cancelled']
+]){
+  test(action+' calls the expected RPC for the appropriate role',()=>withPage({role,pending:true},async page=>{
+    await page.goto(origin);
+    await transfersPage(page);
+    await page.getByRole('button',{name:action}).click();
+    await expect(page.getByText('Открытые запросы · 0')).toBeVisible();
+    assert.deepEqual(await page.evaluate(()=>fixture.rpcs),[{name,args}]);
+    assert.deepEqual(await page.evaluate(()=>[fixture.transfers.find(t=>t.id==='pending').status,fixture.tools[0].holder_id]),
+      [end,end==='confirmed'?'worker':'admin']);
+  }));
+}
+
+test('foreman does not receive another employee’s controls; inactive profile sees login',async()=>{
+  await withPage({role:'foreman',pending:true},async page=>{
+    await page.goto(origin);
+    await openTool(page);
+    await expect(page.getByRole('button',{name:'Передать инструмент'})).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'Добавить'})).toHaveCount(0);
+    await transfersPage(page);
+    await expect(page.getByText('Открытые запросы · 1')).toBeVisible();
+    await expect(page.getByRole('button',{name:'Получил'})).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'Отменить запрос'})).toHaveCount(0);
+  });
+  await withPage({inactive:true},async page=>{
+    await page.goto(origin);
+    await expect(page.getByText('Учётная запись не активна или не имеет доступа.')).toBeVisible();
+    await expect(page.locator('#nav')).toBeHidden();
+  });
+});
+
+test('offline transfer actions are not sent and retry is manual after reconnect',()=>withPage({role:'worker',pending:true},async page=>{
+  await page.goto(origin);
+  await transfersPage(page);
+  await page.context().setOffline(true);
+  await expect(page.locator('#connection')).toContainText('Нет сети');
+  await page.getByRole('button',{name:'Получил'}).click();
+  await expect(page.locator('#msg')).toContainText('Операция не отправлена');
+  await page.context().setOffline(false);
+  await expect(page.locator('#connection')).toBeHidden();
+  assert.equal(await page.evaluate(()=>fixture.rpcs.length),0);
+  await page.getByRole('button',{name:'Получил'}).click();
+  await expect(page.getByText('Открытые запросы · 0')).toBeVisible();
+}));
+
+test('QR queries only its card, supports retry, and catalog limits rendered results',()=>withPage({inventory:125,failQr:true},async page=>{
+  await page.goto(origin+'/?tool=VE-000001');
+  await expect(page.locator('#msg')).toContainText('Связь прервана');
+  await page.evaluate(()=>{fixture.failQr=false});
+  await page.getByRole('button',{name:'Повторить загрузку'}).click();
+  await expect(page.getByRole('heading',{name:'Лазер'})).toBeVisible();
+  assert.deepEqual(await page.evaluate(()=>fixture.reads.filter(r=>r.table==='tools').map(r=>r.kind)),['single']);
+  await page.getByRole('button',{name:'Назад',exact:true}).click();
+  await expect(page.locator('#cards article')).toHaveCount(60);
+  await page.getByRole('button',{name:'Показать ещё'}).click();
+  await expect(page.locator('#cards article')).toHaveCount(120);
+  await page.locator('#search').fill('Дрель 123');
+  await expect(page.locator('#cards article')).toHaveCount(1);
+}));
+
+test('a refresh failure keeps the last catalog in memory and allows a retry',()=>withPage({},async page=>{
+  await page.goto(origin);
+  await expect(page.getByRole('heading',{name:'Инструменты · 1'})).toBeVisible();
+  await page.evaluate(()=>{fixture.failCatalog=true});
+  await page.getByRole('button',{name:'Инструменты'}).click();
+  await expect(page.locator('#msg')).toContainText('Показаны ранее загруженные данные');
+  await expect(page.locator('#cards article')).toHaveCount(1);
+  await page.evaluate(()=>{fixture.failCatalog=false});
+  await page.getByRole('button',{name:'Повторить загрузку'}).click();
+  await expect(page.getByRole('button',{name:'Повторить загрузку'})).toHaveCount(0);
+  await expect(page.locator('#cards article')).toHaveCount(1);
+}));
 
 test('manifest and Apple touch icon reference valid PNG assets of the declared size', () => {
   const manifest = JSON.parse(files.get('manifest.webmanifest'));
