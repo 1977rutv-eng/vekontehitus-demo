@@ -7,16 +7,19 @@ import { chromium, devices, expect, webkit } from 'playwright/test';
 const require = createRequire(import.meta.url);
 const origin = 'https://vekont.test';
 const files = new Map(await Promise.all(
-  ['index.html', 'tool-history.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png']
+  ['index.html', 'index (1).html', 'tool-history.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png']
     .map(async name => [name, await readFile(new URL('../' + name, import.meta.url))])
 ));
+const appMarkup=files.get('index.html').toString();
+const sdkUrl=appMarkup.match(/<script src="([^"]+supabase\.js)" integrity="[^"]+"/)[1];
+const mockMarkup=appMarkup.replace(/(<script src="[^"]+supabase\.js") integrity="[^"]+"/,'$1');
 const qr = await readFile(require.resolve('qrcode-generator'), 'utf8');
 
 function fakeSupabase(options) {
   const account = {id: 'admin', name: 'Тестовый администратор', role: 'admin', active: true};
   const worker={id:'worker', name:'Тестовый рабочий', role:'worker', active:true};
   const foreman={id:'foreman', name:'Тестовый бригадир', role:'foreman', active:true};
-  const tool = {id: 'tool', inventory_number: 1, name: 'Лазер', holder_id: 'admin', created_at: '2026-11-01T10:00:00Z',
+  const tool = {id: 'tool', inventory_number: 1, name: 'Лазер', registration_status:'complete', serial_number:'TEST-1', holder_id: 'admin', created_at: '2026-11-01T10:00:00Z',
     ...(options.pictures?{photo_path:'fixture/tool.jpg',label_photo_path:'fixture/label.jpg'}:{})};
   const movements = Array.from({length: 501}, (_, i) => ({
     tool_id: 'tool',
@@ -28,7 +31,7 @@ function fakeSupabase(options) {
   const state = window.fixture = {
     employee: {...({admin:account,worker,foreman}[options.role||'admin']), active:!options.inactive}, session: true, failNames: true, historyPages: [], removed: [],
     uploaded: [], cardWrites: [], uploadAttempts:0, failUploadAt: 0, loseWriteResponse: false,
-    failCatalog:false, reads:[], signed:[], brokenPicture:options.pictures, failQr:options.failQr, rpcs:[],
+    failCatalog:false, failService:false, serviceEvents:[], reads:[], signed:[], brokenPicture:options.pictures, failQr:options.failQr, rpcs:[],
     tools:[tool,...Array.from({length:options.inventory||0},(_,i)=>({...tool,id:'extra'+i,inventory_number:i+2,name:'Дрель '+i}))],
     transfers:[
       {id:'transfer',tool_id:tool.id,notes:'Тестовое примечание',status:'confirmed',created_at:'2026-11-01T10:00:00Z'},
@@ -41,7 +44,7 @@ function fakeSupabase(options) {
   };
   const ok = data => ({data});
   const data = table => ({
-    employees:[state.employee], tools:state.tools, tool_history:movements, tool_service_events:[],
+    employees:[state.employee], tools:state.tools, tool_history:movements, tool_service_events:state.serviceEvents,
     transfers:state.transfers
   })[table];
   function query(table) {
@@ -52,8 +55,9 @@ function fakeSupabase(options) {
     const read=(kind,from=0,to=Infinity)=>{
       state.reads.push({table,kind,fields,from});
       if(table==='tools'&&kind==='range'&&state.failCatalog)return {error:{message:'Не удалось обновить каталог'}};
+      if(table==='tool_service_events'&&state.failService)return {error:{message:'Сервисный журнал недоступен'}};
       if(invalidEnum)return {error:{code:'22P02',message:'invalid enum input'}};
-      return ok(rows().slice(from,Math.min(to+1,limit,table==='transfers'&&kind==='range'?from+(options.pageCap||500):Infinity)));
+      return ok(rows().slice(from,Math.min(to+1,limit,kind==='range'?from+(options.allPageCap||(table==='transfers'?options.pageCap:null)||500):Infinity)));
     };
     return {
       select(value){fields=value;return this;},
@@ -63,6 +67,7 @@ function fakeSupabase(options) {
         if(table!=='employees')filters.push(row=>row[key]===value);
         return this;
       },
+      is(key,value){filters.push(row=>(row[key]??null)===value);return this;},
       in(key,values){
         if(table==='transfers'&&key==='status'&&options.openEnum&&values.some(value=>value!==options.openEnum))invalidEnum=true;
         filters.push(row=>values.includes(row[key]));return this;
@@ -72,13 +77,24 @@ function fakeSupabase(options) {
       maybeSingle(){
         if(table==='tools'&&state.failQr)return Promise.resolve({error:{message:'Связь прервана'}});
         const result=read('single');
-        return Promise.resolve(result.error?result:ok(result.data[0]||null));
+        const row=result.data?.[0];
+        if(this.payload&&row){
+          state.cardWrites.push(this.payload);
+          Object.assign(row,this.payload);
+        }
+        return Promise.resolve(result.error?result:ok(row||null));
       },
       range(from,to){
         if(table==='tool_history')state.historyPages.push(from);
         return Promise.resolve(read('range',from,to));
       },
-      then(resolve,reject){return Promise.resolve(read('list')).then(resolve,reject);},
+      then(resolve,reject){
+        if(table==='tool_service_events'&&this.payload){
+          state.serviceEvents.unshift({...this.payload,id:'event'+state.serviceEvents.length,created_at:new Date().toISOString()});
+          return Promise.resolve(ok(null)).then(resolve,reject);
+        }
+        return Promise.resolve(read('list')).then(resolve,reject);
+      },
       update(payload){this.payload=payload;return this;},
       insert(payload){this.payload=payload;return this;},
       single(){
@@ -140,15 +156,15 @@ async function newPage(browser, device, options={}) {
 async function installRoutes(page,options){
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
-    if (url.origin === 'https://cdn.jsdelivr.net' && url.pathname === '/npm/@supabase/supabase-js@2') {
+    if (url.href === sdkUrl) {
       return route.fulfill({contentType: types.js, body: '(' + fakeSupabase.toString() + ')(' + JSON.stringify(options) + ')' });
     }
     if (url.origin === 'https://cdn.jsdelivr.net' && url.pathname === '/npm/qrcode-generator@1.4.4/qrcode.js') {
-      return route.fulfill({contentType: types.js, body: qr});
+      return route.fulfill({contentType: types.js, headers:{'access-control-allow-origin':'*'}, body: qr});
     }
-    const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+    const name = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1));
     if (url.origin !== origin || !files.has(name)) return route.abort();
-    return route.fulfill({contentType: types[name.split('.').at(-1)], body: files.get(name)});
+    return route.fulfill({contentType: types[name.split('.').at(-1)], body: name==='index.html'?mockMarkup:files.get(name)});
   });
 }
 
@@ -172,7 +188,8 @@ for (const {engine, device, executablePath} of engines) {
       await page.getByRole('button', {name:'Открыть', exact:true}).click();
       await page.getByText('История инструмента', {exact:true}).click();
       await expect(page.getByText('Часть истории недоступна.')).toBeVisible();
-      assert.deepEqual(await page.evaluate(() => fixture.historyPages), [0, 500]);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      assert.deepEqual(await page.evaluate(() => fixture.historyPages), [0, 500, 501]);
       await page.evaluate(() => { fixture.failNames = false; });
       await page.getByRole('button', {name:'Повторить загрузку'}).click();
       await expect(page.locator('.timeline li')).toHaveCount(502);
@@ -426,6 +443,62 @@ test('a refresh failure keeps the last catalog in memory and allows a retry',()=
   await page.getByRole('button',{name:'Повторить загрузку'}).click();
   await expect(page.getByRole('button',{name:'Повторить загрузку'})).toHaveCount(0);
   await expect(page.locator('#cards article')).toHaveCount(1);
+}));
+
+test('editing a registered card with Enter keeps its registration and rejects stale field edits',()=>withPage({},async page=>{
+  await page.goto(origin);
+  await openTool(page);
+  await page.getByRole('button',{name:'Редактировать'}).click();
+  await expect(page.getByRole('button',{name:'Сохранить черновик'})).toHaveCount(0);
+  await expect(page.locator('#photopreview')).toBeHidden();
+  const model=page.getByLabel('Модель',{exact:true});
+  await model.fill('Новая модель');
+  await page.evaluate(()=>{fixture.tools[0].category='Из другой вкладки'});
+  await model.press('Enter');
+  await expect(page.locator('#msg')).toContainText('Сохранено');
+  assert.deepEqual(await page.evaluate(()=>fixture.cardWrites),[{model:'Новая модель'}]);
+  assert.deepEqual(await page.evaluate(()=>[fixture.tools[0].registration_status,fixture.tools[0].category]),
+    ['complete','Из другой вкладки']);
+
+  await openTool(page);
+  await page.getByRole('button',{name:'Редактировать'}).click();
+  await model.fill('Моя правка');
+  await page.evaluate(()=>{fixture.tools[0].model='Другая правка'});
+  await page.getByRole('button',{name:'Сохранить изменения'}).click();
+  await expect(page.locator('#msg')).toContainText('Карточка изменилась');
+  assert.equal(await page.evaluate(()=>fixture.tools[0].model),'Другая правка');
+  await expect(page.locator('#writeRecovery')).toBeHidden();
+}));
+
+test('service retry and save refresh the cached catalog with its filter intact',()=>withPage({},async page=>{
+  await page.goto(origin);
+  await page.locator('#maintenanceFilter').selectOption('unset');
+  await openTool(page);
+  await page.evaluate(()=>{fixture.failService=true});
+  await page.getByRole('button',{name:'Состояние и ремонт'}).click();
+  await expect(page.getByRole('button',{name:'Повторить загрузку'})).toBeVisible();
+  await page.evaluate(()=>{fixture.failService=false});
+  await page.getByRole('button',{name:'Повторить загрузку'}).click();
+  await page.getByLabel('Новое состояние').selectOption('broken');
+  await page.getByLabel('Описание / результат ремонта').fill('Нужна проверка');
+  await page.getByRole('button',{name:'Сохранить запись'}).click();
+  await expect(page.getByText('Нужна проверка',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Назад',exact:true}).click();
+  await page.getByRole('button',{name:'Назад',exact:true}).click();
+  await expect(page.locator('#maintenanceFilter')).toHaveValue('unset');
+  await expect(page.locator('#cards')).toContainText('Требует ремонта');
+}));
+
+test('a server page cap keeps all tools visible and old bookmarks open the current QR entry point',()=>withPage({
+  inventory:5,allPageCap:2
+},async page=>{
+  await page.goto(origin+'/index%20(1).html?tool=VE-000001');
+  await expect(page).toHaveURL(origin+'/');
+  await expect(page.getByRole('heading',{name:'Лазер',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Назад',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Инструменты · 6'})).toBeVisible();
+  assert.deepEqual(await page.evaluate(()=>fixture.reads.filter(r=>r.table==='tools'&&r.kind==='range').map(r=>r.from)),
+    [0,2,4,6]);
 }));
 
 test('manifest and Apple touch icon reference valid PNG assets of the declared size', () => {

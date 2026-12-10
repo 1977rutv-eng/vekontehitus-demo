@@ -28,11 +28,13 @@ function maintenance(t, today) {
 async function allRows(query, current = () => true) {
   const size = 500;
   const results = [];
-  for (let offset = 0; current(); offset += size) {
+  while (current()) {
+    const offset = results.length;
     const rows = check(await query().range(offset, offset + size - 1));
     if (!current()) return [];
+    // PostgREST may cap a page below the requested size.
+    if (!rows.length) return results;
     results.push(...rows);
-    if (rows.length < size) return results;
   }
   return [];
 }
