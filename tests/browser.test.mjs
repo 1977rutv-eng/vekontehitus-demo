@@ -19,6 +19,7 @@ function fakeSupabase(options) {
   const account = {id: 'admin', name: 'Тестовый администратор', role: 'admin', active: true};
   const worker={id:'worker', name:'Тестовый рабочий', role:'worker', active:true};
   const foreman={id:'foreman', name:'Тестовый бригадир', role:'foreman', active:true};
+  const inventory = options.inventory || 0;
   const tool = {id: 'tool', inventory_number: 1, name: 'Лазер', registration_status:'complete', serial_number:'TEST-1', holder_id: 'admin', created_at: '2026-11-01T10:00:00Z',
     ...(options.pictures?{photo_path:'fixture/tool.jpg',label_photo_path:'fixture/label.jpg'}:{})};
   const movements = Array.from({length: 501}, (_, i) => ({
@@ -32,7 +33,8 @@ function fakeSupabase(options) {
     employee: {...({admin:account,worker,foreman}[options.role||'admin']), active:!options.inactive}, session: true, failNames: true, historyPages: [], removed: [],
     uploaded: [], cardWrites: [], uploadAttempts:0, failUploadAt: 0, loseWriteResponse: false,
     failCatalog:false, failService:false, serviceEvents:[], reads:[], signed:[], brokenPicture:options.pictures, failQr:options.failQr, rpcs:[],
-    tools:[tool,...Array.from({length:options.inventory||0},(_,i)=>({...tool,id:'extra'+i,inventory_number:i+2,name:'Дрель '+i}))],
+    tools:[tool,...Array.from({length:inventory},(_,i)=>({...tool,id:'extra'+i,inventory_number:i+2,name:'Дрель '+i})),
+      ...(options.extraTools||[]).map((fields,i)=>({...tool,id:'custom'+i,inventory_number:inventory+i+2,...fields}))],
     transfers:[
       {id:'transfer',tool_id:tool.id,notes:'Тестовое примечание',status:'confirmed',created_at:'2026-11-01T10:00:00Z'},
       ...Array.from({length:options.closed||0},(_,i)=>({id:'closed'+i,tool_id:tool.id,sender_id:'admin',
@@ -52,11 +54,12 @@ function fakeSupabase(options) {
     let fields, limit=Infinity;
     const rows=()=>data(table).filter(row=>filters.every(filter=>filter(row)));
     let invalidEnum=false;
-    const read=(kind,from=0,to=Infinity)=>{
+    const read=async(kind,from=0,to=Infinity)=>{
       state.reads.push({table,kind,fields,from});
       if(table==='tools'&&kind==='range'&&state.failCatalog)return {error:{message:'Не удалось обновить каталог'}};
       if(table==='tool_service_events'&&state.failService)return {error:{message:'Сервисный журнал недоступен'}};
       if(invalidEnum)return {error:{code:'22P02',message:'invalid enum input'}};
+      if(table==='tool_service_events'&&window.fixtureServiceEvents)state.serviceEvents=await window.fixtureServiceEvents();
       return ok(rows().slice(from,Math.min(to+1,limit,kind==='range'?from+(options.allPageCap||(table==='transfers'?options.pageCap:null)||500):Infinity)));
     };
     return {
@@ -74,26 +77,28 @@ function fakeSupabase(options) {
       },
       not(key,operator,value){filters.push(row=>!value.slice(1,-1).split(',').includes(row[key]));return this;},
       limit(value){limit=value;return this;},
-      maybeSingle(){
-        if(table==='tools'&&state.failQr)return Promise.resolve({error:{message:'Связь прервана'}});
-        const result=read('single');
+      async maybeSingle(){
+        if(table==='tools'&&state.failQr)return {error:{message:'Связь прервана'}};
+        const result=await read('single');
         const row=result.data?.[0];
         if(this.payload&&row){
           state.cardWrites.push(this.payload);
           Object.assign(row,this.payload);
         }
-        return Promise.resolve(result.error?result:ok(row||null));
+        return result.error?result:ok(row||null);
       },
       range(from,to){
         if(table==='tool_history')state.historyPages.push(from);
-        return Promise.resolve(read('range',from,to));
+        return read('range',from,to);
       },
       then(resolve,reject){
         if(table==='tool_service_events'&&this.payload){
-          state.serviceEvents.unshift({...this.payload,id:'event'+state.serviceEvents.length,created_at:new Date().toISOString()});
+          const event={...this.payload,id:'event'+state.serviceEvents.length,created_at:new Date().toISOString()};
+          if(window.fixtureServiceEvents)return window.fixtureServiceEvents(event).then(()=>ok(null)).then(resolve,reject);
+          state.serviceEvents.unshift(event);
           return Promise.resolve(ok(null)).then(resolve,reject);
         }
-        return Promise.resolve(read('list')).then(resolve,reject);
+        return read('list').then(resolve,reject);
       },
       update(payload){this.payload=payload;return this;},
       insert(payload){this.payload=payload;return this;},
@@ -177,6 +182,68 @@ engines.push(process.env.TEST_WEBKIT === '1'
   : {engine: chromium, device: 'iPhone 12', executablePath: process.env.CHROMIUM_PATH});
 
 for (const {engine, device, executablePath} of engines) {
+  test(engine.name() + ' / ' + device + ' · catalog refreshes service state after a write in another session', async () => {
+    const browser = await engine.launch({executablePath});
+    try {
+      const reader = await newPage(browser, devices[device]);
+      const writer = await newPage(browser, devices[device], {role:'worker'});
+      const serviceEvents = [];
+      const pageErrors = [];
+      for (const page of [reader, writer]) {
+        page.on('pageerror', error => pageErrors.push(error.message));
+        await page.exposeFunction('fixtureServiceEvents', event => {
+          if (event) serviceEvents.unshift(event);
+          return serviceEvents;
+        });
+        await page.goto(origin);
+      }
+
+      const cards = reader.locator('#cards');
+      const stateFilter = reader.locator('#stateFilter');
+      const maintenanceFilter = reader.locator('#maintenanceFilter');
+      const search = reader.locator('#search');
+      const back = reader.getByRole('button', {name:'Назад', exact:true});
+      await expect(cards).toContainText('Исправен');
+      await stateFilter.selectOption('working');
+      await maintenanceFilter.selectOption('unset');
+      await search.fill('Лазер');
+
+      await openTool(writer);
+      await writer.getByRole('button', {name:'Состояние и ремонт'}).click();
+      await writer.getByLabel('Новое состояние').selectOption('broken');
+      await writer.getByLabel('Описание / результат ремонта').fill('Нужен ремонт');
+      await writer.getByRole('button', {name:'Сохранить запись'}).click();
+      await expect(writer.getByText('Нужен ремонт', {exact:true})).toBeVisible();
+      assert.equal(serviceEvents[0].employee_id, 'worker');
+
+      await openTool(reader);
+      await expect(reader.locator('#serviceStatus')).toContainText('Требует ремонта');
+      await back.click();
+      await expect(cards).toContainText('Нет инструментов');
+      await expect(stateFilter).toHaveValue('working');
+      await expect(maintenanceFilter).toHaveValue('unset');
+      await expect(search).toHaveValue('Лазер');
+      await stateFilter.selectOption('problem');
+      await expect(cards).toContainText('Требует ремонта');
+      assert.deepEqual(await reader.evaluate(() => fixture.reads.filter(r => r.table === 'tools' &&
+        r.kind === 'range').map(r => r.from)), [0, 1]);
+
+      await openTool(reader);
+      await reader.evaluate(() => { fixture.failService = true; });
+      await back.click();
+      await expect(reader.getByText('Не удалось обновить состояния. Показаны ранее загруженные состояния.',
+        {exact:true})).toBeVisible();
+      await expect(cards).toContainText('Требует ремонта');
+      await reader.evaluate(() => { fixture.failService = false; });
+      await reader.getByRole('button', {name:'Повторить загрузку состояний'}).click();
+      await expect(reader.locator('#stateRetry')).toBeEmpty();
+      await expect(cards).toContainText('Требует ремонта');
+      await expect(stateFilter).toHaveValue('problem');
+      assert.ok(await reader.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      assert.deepEqual(pageErrors, []);
+    } finally { await browser.close(); }
+  });
+
   test(engine.name() + ' / ' + device + ' · история, фильтры, QR, выход', async () => {
     const browser = await engine.launch({executablePath});
     try {
@@ -487,6 +554,46 @@ test('service retry and save refresh the cached catalog with its filter intact',
   await page.getByRole('button',{name:'Назад',exact:true}).click();
   await expect(page.locator('#maintenanceFilter')).toHaveValue('unset');
   await expect(page.locator('#cards')).toContainText('Требует ремонта');
+}));
+
+test('annual inspection recognizes Russian, Estonian and English names and categories',()=>withPage({
+  extraTools:[
+    {name:'Пресс‑клещи'},
+    {name:'Мультилазер'},
+    {name:'Laser'},
+    {name:'PRESS JAWS'},
+    {name:'Ristlaser'},
+    {name:'Presslõuad'},
+    {name:'Комплект RU', category:'Лазерные уровни'},
+    {name:'Насадка RU', category:'Пресс клещи'},
+    {name:'Kit EN', category:'Laser levels'},
+    {name:'Attachment EN', category:'Press-jaws'},
+    {name:'Komplekt ET', category:'Laserloodid'},
+    {name:'Tarvik ET', category:'Presslõuad'},
+    {name:'Компрессор', category:'Оборудование'},
+    {name:'Compressor jaws'},
+    {name:'Назначенная проверка', category:'Press Jaws', service_due:'2000-01-01'},
+    {name:'Назначенное ТО без категории', service_due:'2000-01-01'}
+  ]
+},async page=>{
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+  await page.goto(origin);
+  const cards = page.locator('#cards');
+  await page.locator('#maintenanceFilter').selectOption('unset');
+  await expect(cards.getByRole('heading', {level:3})).toHaveText([
+    'Лазер', 'Пресс‑клещи', 'Мультилазер', 'Laser', 'PRESS JAWS', 'Ristlaser', 'Presslõuad', 'Комплект RU',
+    'Насадка RU', 'Kit EN', 'Attachment EN', 'Komplekt ET', 'Tarvik ET'
+  ]);
+  await page.locator('#maintenanceFilter').selectOption('overdue');
+  await expect(cards.getByRole('heading', {level:3})).toHaveText([
+    'Назначенная проверка', 'Назначенное ТО без категории'
+  ]);
+  await page.locator('#maintenanceFilter').selectOption('unset');
+  await cards.locator('article').filter({has:page.getByRole('heading',{name:'Presslõuad',exact:true})})
+    .getByRole('button',{name:'Открыть',exact:true}).click();
+  await expect(page.locator('#cardMaintenance')).toHaveText('Назначьте дату ежегодной проверки');
+  assert.deepEqual(pageErrors, []);
 }));
 
 test('a server page cap keeps all tools visible and old bookmarks open the current QR entry point',()=>withPage({

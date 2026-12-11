@@ -12,10 +12,23 @@ function dayDifference(from, to) {
   return Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
 }
 
+// Existing cards use free-text categories and names for tools without a service date.
+const inspectionToolNames = [
+  /лазер|пресс *клещ/u,
+  /(?:^|[^\p{L}])(?:lasers?|press *jaws?)(?!\p{L})/u,
+  /(?:^|[^\p{L}])(?:(?:rist|joon|pöörd|punkt) *laser(?:id)?|laser(?:id|lood(?:id)?|nivelliir(?:id)?)|pressi? *(?:lõu(?:g|ad)|tangid|pihid|pakid))(?!\p{L})/u
+];
+
+function requiresAnnualInspection(tool) {
+  return [tool.category, tool.name].some(value => {
+    const text = (value ?? '').normalize('NFKC').toLowerCase().replace(/[\s\p{Dash_Punctuation}]+/gu, ' ');
+    return inspectionToolNames.some(pattern => pattern.test(text));
+  });
+}
+
 function maintenance(t, today) {
   if (!t.service_due) {
-    const inspection = /пресс[\s\u2010-\u2015-]*клещ|лазер/i.test([t.category, t.name].join(' '));
-    return inspection ? {kind: 'unset', label: 'Назначьте дату ежегодной проверки'} : null;
+    return requiresAnnualInspection(t) ? {kind: 'unset', label: 'Назначьте дату ежегодной проверки'} : null;
   }
   const days = dayDifference(today, t.service_due);
   const date = displayDay(t.service_due);

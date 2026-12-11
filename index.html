@@ -169,7 +169,8 @@ async function list(filters=null,success='',useCache=false){
         cards();
       };
       await Promise.all([loadDirectory(),refreshListStates(current)]);
-    }else if(!listStatesReady){
+    }else{
+      // The inventory is cached, but service events can change in another session.
       await refreshListStates(current);
     }
   }catch(e){if(current()){
@@ -180,7 +181,13 @@ async function list(filters=null,success='',useCache=false){
 let serviceDates=new Map(),listStates=new Map(),listStatesReady=false,serviceStateRevision=0;
 async function refreshListStates(current){
   const revision=++serviceStateRevision;
-  $('stateRetry').replaceChildren();
+  const controls=$('stateRetry');
+  const notice=document.createElement('small');
+  notice.setAttribute('role','status');
+  notice.textContent=listStatesReady
+    ? 'Обновляем состояния. Показаны ранее загруженные состояния.'
+    : 'Загружаем состояния инструментов…';
+  controls.replaceChildren(notice);
   const visible=()=>current()&&revision===serviceStateRevision;
   const states=new Map(), dates=new Map(), previousStatusFound=new Set();
   try{
@@ -194,14 +201,18 @@ async function refreshListStates(current){
       else previousStatusFound.add(e.tool_id);
     }
     listStates=states;serviceDates=dates;listStatesReady=true;
+    controls.replaceChildren();
   }catch{
     if(visible()){
+      notice.textContent=listStatesReady
+        ? 'Не удалось обновить состояния. Показаны ранее загруженные состояния.'
+        : 'Не удалось загрузить состояния инструментов.';
       const retry=document.createElement('button');
       retry.type='button';
       retry.className='alt';
       retry.textContent='Повторить загрузку состояний';
       retry.onclick=()=>refreshListStates(current);
-      $('stateRetry').replaceChildren(retry);
+      controls.append(retry);
     }
   }
   if(visible())cards();
@@ -237,7 +248,7 @@ function cards(){
     <p>${listStatesReady?serviceBadge(status):'<small>Состояние не загружено</small>'}</p>
     ${listStatesReady&&status==='service'?serviceAge(serviceDates.get(t.id)):''}
     ${maintenanceBadge(due)}<button class="alt" onclick="detail('${t.id}')">Открыть</button></article>`).join('')
-    || (state&&!listStatesReady?'<article>Состояния инструментов недоступны.</article>':'<article>Нет инструментов</article>');
+    || (state&&!listStatesReady?'':'<article>Нет инструментов</article>');
   if(rows.length>shownCards)$('cards').insertAdjacentHTML('beforeend','<button class="alt" onclick="shownCards+=60;cards()">Показать ещё</button>');
 }
 function photoField(k,title){return `<label>${title}</label><div class="two"><button type="button" class="alt" onclick="document.getElementById('${k}cam').click()">📷 Камера</button><button type="button" class="alt" onclick="document.getElementById('${k}gal').click()">Галерея</button></div><input id="${k}cam" type="file" accept="image/*" capture="environment" onchange="pick('${k}',this)"><input id="${k}gal" type="file" accept="image/*" onchange="pick('${k}',this)"><img class="preview" id="${k}preview" hidden alt="${title}"><small id="${k}upload" aria-live="polite"></small>`}
