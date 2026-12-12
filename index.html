@@ -1,84 +1,834 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>VekontEhitus 1.1</title><style>*{box-sizing:border-box}body{margin:0;background:#eef2f6;color:#17283e;font:16px -apple-system,BlinkMacSystemFont,Arial,sans-serif}header{background:#15243b;color:white;padding:20px 16px 14px}header b{font-size:25px}header span{color:#ff994c}main{max-width:680px;margin:auto;padding:16px 14px 110px}button,input,select{font:inherit;border:1px solid #cbd4df;border-radius:10px;padding:12px;width:100%;margin:5px 0;background:white;color:#17283e}button{background:#b94f08;color:white;border:0;font-weight:600;cursor:pointer}button.alt{background:#e5ebf2;color:#15243b}button:disabled{opacity:.5}article{background:white;border-radius:14px;padding:14px;margin:9px 0;box-shadow:0 2px 6px #15243b0c}small{color:#536579;display:block;line-height:1.5}h2{font-size:22px;margin:12px 0}h3{font-size:17px;margin:0 0 5px}p{margin:9px 0}label{display:block;margin-top:12px;font-weight:600}nav{position:fixed;bottom:0;left:0;right:0;background:white;display:flex;padding:7px 5px calc(7px + env(safe-area-inset-bottom));box-shadow:0 -2px 12px #0001;z-index:2}nav button{background:white;color:#526174;font-size:12px;padding:9px 2px;margin:0}nav button.active{color:#b94f08;background:#fff0e4}nav b{display:block;font-size:22px}.line{display:flex;align-items:center;gap:12px}.line>div{flex:1;min-width:0}.thumb{width:58px;height:58px;object-fit:cover;border-radius:10px;background:#e8edf3;display:grid;place-items:center;font-size:27px}.warn{color:#98500a}.good{color:#187044}.tag{font-size:12px;color:#536579}img.full{max-width:100%;max-height:300px;border-radius:10px}#msg{color:#98500a;min-height:18px}details summary{cursor:pointer;padding:9px 0}header select{margin-bottom:0} .two{display:flex;gap:8px}.two>*{flex:1} nav[hidden]{display:none} input[type=file]{display:none} .preview{max-width:100%;max-height:180px;display:block;margin:auto} .error{color:#a12727} </style><link rel="apple-touch-icon" sizes="180x180" href="icon-180.png"><link rel="icon" type="image/png" href="icon-192.png"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Vekont Tools"><meta name="theme-color" content="#15243b"></head><body><header><b>Vekont<span>Ehitus</span></b><small style="color:#cbd5e1">Учёт инструмента · 1.1 Cloud</small></header><main><div id="msg" role="status"></div><div id="view">Загрузка…</div></main><nav id="nav" hidden></nav><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script><script>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>VekontEhitus 1.2</title><style>*{box-sizing:border-box}body{margin:0;background:#eef2f6;color:#17283e;font:16px -apple-system,BlinkMacSystemFont,Arial,sans-serif}header{background:#15243b;color:white;padding:20px 16px 14px}header b{font-size:25px}header span{color:#ff994c}main{max-width:680px;margin:auto;padding:16px 14px calc(110px + env(safe-area-inset-bottom))}button,input,select{font:inherit;border:1px solid #cbd4df;border-radius:10px;padding:12px;width:100%;margin:5px 0;background:white;color:#17283e}button{background:#b94f08;color:white;border:0;font-weight:600;cursor:pointer}button.alt{background:#e5ebf2;color:#15243b}button:disabled{opacity:.5}article{background:white;border-radius:14px;padding:14px;margin:9px 0;box-shadow:0 2px 6px #15243b0c}small{color:#536579;display:block;line-height:1.5}h2{font-size:22px;margin:12px 0}h3{font-size:17px;margin:0 0 5px}p{margin:9px 0}label{display:block;margin-top:12px;font-weight:600}nav{position:fixed;bottom:0;left:0;right:0;background:white;display:flex;padding:7px 5px calc(7px + env(safe-area-inset-bottom));box-shadow:0 -2px 12px #0001;z-index:2}nav button{background:white;color:#526174;font-size:12px;padding:9px 2px;margin:0}nav button.active{color:#b94f08;background:#fff0e4}nav b{display:block;font-size:22px}.line{display:flex;align-items:center;gap:12px}.line>div{flex:1;min-width:0}.thumb{width:58px;height:58px;object-fit:cover;border-radius:10px;background:#e8edf3;display:grid;place-items:center;font-size:27px}.warn{color:#98500a}.good{color:#187044}.tag{font-size:12px;color:#536579}img.full{max-width:100%;max-height:300px;border-radius:10px}#msg{color:#98500a;min-height:18px}details summary{cursor:pointer;padding:9px 0}header select{margin-bottom:0} .two{display:flex;gap:8px}.two>*{flex:1} nav[hidden]{display:none} input[type=file]{display:none} .preview{max-width:100%;max-height:180px;display:block;margin:auto} .error{color:#a12727}
+header{padding-top:calc(20px + env(safe-area-inset-top))}
+header,main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+nav{padding-left:max(5px,env(safe-area-inset-left));padding-right:max(5px,env(safe-area-inset-right))}
+.preview[hidden]{display:none}
+main,nav button{overflow-wrap:anywhere}
+nav button{hyphens:auto}
+input[type=date]{min-width:0;max-width:100%}
+summary{min-height:44px}
+#msg:not(:empty){position:sticky;top:env(safe-area-inset-top,0px);z-index:1;background:#eef2f6;padding:6px 0;max-height:30vh;overflow:auto}
+@media(max-width:360px){nav button:first-child{flex:1.35}nav button{flex:1}}
+nav button{min-width:0;min-height:44px}
+select,button,input{min-height:44px}
+.timeline{list-style:none;padding:0;margin:0}
+.timeline li{padding:12px 0;border-top:1px solid #e5ebf2}
+.event-note{white-space:pre-wrap}
+.maintenance-overdue{color:#a12727;font-weight:600}
+.maintenance-today,.maintenance-soon,.maintenance-unset{color:#98500a;font-weight:600}
+ </style><link rel="apple-touch-icon" sizes="180x180" href="icon-180.png"><link rel="icon" type="image/png" href="icon-192.png"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Vekont Tools"><meta name="theme-color" content="#15243b"></head><body><header><b>Vekont<span>Ehitus</span></b><small style="color:#cbd5e1">Учёт инструмента · 1.2 Cloud</small></header><main><div id="connection" role="status" hidden></div><div id="writeRecovery" hidden></div><div id="msg" role="status"></div><div id="view">Загрузка…</div></main><nav id="nav" hidden></nav><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script><script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script><script src="tool-history.js?v=1.2.1"></script><script>
 const $=id=>document.getElementById(id), E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const db=window.supabase?.createClient('https://ugijtyuptvhuwmejpjch.supabase.co','sb_publishable_2pBeGVmxTc7eW3yKul5D4g_mMcPIEKU');
-let profile=null,tools=[],photos={},busy=false,employees=[],transfers=[]; const msg=s=>$('msg').textContent=s; const check=r=>{if(r.error)throw r.error;return r.data}; const inv=t=>'VE-'+String(t.inventory_number).padStart(6,'0');
+const db=window.supabase?.createClient('https://ugijtyuptvhuwmejpjch.supabase.co','sb_publishable_2pBeGVmxTc7eW3yKul5D4g_mMcPIEKU',{global:{fetch:boundedFetch},db:{retryEnabled:false}});
+let sessionUser=null,profile=null,tools=[],photos={},busy=false,employees=new Map(),transfers=[];
+let editorSnapshot=null;
+const msg=s=>$('msg').textContent=s;
+const check=r=>{if(r.error)throw r.error;return r.data};
+const catalogFields='id,inventory_number,name,manufacturer,model,serial_number,category,registration_status,holder_id,service_due';
+const cardFields=catalogFields+',serial_note,photo_path,label_photo_path,created_at,purchase_date,warranty_until,notes';
+const fetchTools=current=>allRows(()=>db.from('tools').select(catalogFields).order('inventory_number',{ascending:false}).order('id'),current);
+const inv=t=>'VE-'+String(t.inventory_number).padStart(6,'0');
+let catalogLoaded=false, shownCards=60, searchTimer;
+const fullCards=new Map();
+
+async function boundedFetch(input,options={}){
+  const controller=new AbortController();
+  const external=options.signal||(input instanceof Request?input.signal:null);
+  const abort=()=>controller.abort();
+  if(external?.aborted)abort();
+  else external?.addEventListener('abort',abort,{once:true});
+  const timer=setTimeout(abort,45000);
+  try{return await fetch(input,{...options,signal:controller.signal})}
+  finally{clearTimeout(timer);external?.removeEventListener('abort',abort)}
+}
+
+function updateConnection(){
+  $('connection').hidden=navigator.onLine;
+  $('connection').textContent=navigator.onLine?'':'Нет сети. Открытые данные доступны. Для сохранения восстановите подключение.';
+}
 function fail(e){msg('Ошибка: '+(e.message||e));} function nav(){ $('nav').hidden=false;$('nav').innerHTML='<button onclick="list()">▣<br>Инструменты</button>'+(profile.role==='admin'?'<button onclick="openToolForm()">＋<br>Добавить</button>':'')+'<button onclick="transferPage()">⇄<br>Передачи</button><button onclick="account()">☰<br>Профиль</button>'; }
-function login(){profile=null;tools=[];transfers=[];employees=[];photos={};$('nav').hidden=true;$('view').innerHTML='<article><h2>Вход</h2><form onsubmit="signIn(event)"><label>Электронная почта</label><input id="email" type="email" autocomplete="username" required><label>Пароль</label><input id="password" type="password" autocomplete="current-password" required><button>Войти</button></form></article>';}
-async function signIn(e){e.preventDefault();if(busy)return;busy=true;msg('Вход…');try{check(await db.auth.signInWithPassword({email:$('email').value,password:$('password').value}));await start()}catch(e){fail(e)}finally{busy=false}}
-async function start(){try{const session=check(await db.auth.getSession()).session;if(!session){login();return}profile=check(await db.from('employees').select('id,name,role,active').eq('user_id',session.user.id).maybeSingle());if(!profile||!profile.active||!['admin','foreman','worker'].includes(profile.role)){login();msg('Учётная запись не активна или не имеет доступа.');return}nav();await list();const target=new URLSearchParams(location.search).get('tool');if(target){const t=tools.find(x=>inv(x)===target);if(t){await detail(t.id);history.replaceState(null,'',location.pathname)}else{msg('Инструмент не найден или недоступен.')}}}catch(e){login();fail(e)}}
-async function list(){if(!profile)return;msg('Загрузка…');$('view').innerHTML='<h2>Инструменты</h2>';try{tools=check(await db.from('tools').select('*').order('inventory_number',{ascending:false}));try{employees=check(await db.rpc('get_employees'))}catch(ex){employees=[]} $('view').innerHTML='<h2>Инструменты · '+tools.length+'</h2>'+(profile.role==='admin'?'<button onclick="openToolForm()">＋ Добавить инструмент</button>':'')+'<input id="search" placeholder="Название, модель или номер" oninput="cards()"><button class="alt" onclick="showServiceList()">В сервисе — список</button><select id="stateFilter" aria-label="Состояние инструмента" onchange="cards()"><option value="">Все состояния</option><option value="problem">Все проблемные</option><option value="working">Исправен</option><option value="broken">Требует ремонта</option><option value="service">В сервисе</option><option value="lost">Утерян</option></select><div id="cards"></div>';listStatesReady=false;cards();msg('');await refreshListStates()}catch(e){fail(e)}}
-let serviceDates=new Map();let listStates=new Map(),listStatesReady=false;async function refreshListStates(){listStatesReady=false;listStates=new Map();serviceDates=new Map();try{let offset=0;while(true){const rows=check(await db.from('tool_service_events').select('tool_id,status,created_at,id').order('created_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+499));for(const e of rows)if(!listStates.has(e.tool_id)){listStates.set(e.tool_id,e.status);serviceDates.set(e.tool_id,e.created_at)}if(rows.length<500)break;offset+=500}listStatesReady=true}catch(e){msg('Не удалось загрузить состояния инструментов.')}if($('search')&&$('cards'))cards()}
-function showServiceList(){ $('stateFilter').value='service';cards() } function serviceAge(d){if(!d)return '';const days=Math.max(0,Math.floor((Date.now()-Date.parse(d))/86400000));return '<small style="color:'+(days>=14?'#b42318':days>=7?'#a65c00':'#536579')+'">Сдан: '+E(new Date(d).toLocaleDateString('ru-RU',{timeZone:'Europe/Tallinn'}))+' · дней в сервисе: '+days+(days>=7?' · пора уточнить готовность':'')+'</small>'} function cards(){const q=$('search').value.toLowerCase();$('cards').innerHTML=tools.filter(t=>[t.name,t.manufacturer,t.model,t.serial_number,inv(t)].join(' ').toLowerCase().includes(q)).filter(t=>{const f=$('stateFilter').value,k=listStates.get(t.id)||'working';return !f||(listStatesReady&&(f==='problem'?k!=='working':k===f))}).map(t=>`<article><h3>${E(t.name||t.model||'Без названия')}</h3><small>${inv(t)} · ${E(t.serial_number||'Номер не указан')}</small><p>${t.registration_status==='draft'?'Черновик':'Зарегистрирован'} · ${E(holderName(t.holder_id))}</p><p>${listStatesReady?serviceBadge(listStates.get(t.id)||'working'):'<small>Состояние не загружено</small>'}</p>${listStatesReady&&listStates.get(t.id)==='service'?serviceAge(serviceDates.get(t.id)):''}<button class="alt" onclick="detail('${t.id}')">Открыть</button></article>`).join('')||'<article>Нет инструментов</article>'}
-function photoField(k,title){return `<label>${title}</label><div class="two"><button type="button" class="alt" onclick="document.getElementById('${k}cam').click()">📷 Камера</button><button type="button" class="alt" onclick="document.getElementById('${k}gal').click()">Галерея</button></div><input id="${k}cam" type="file" accept="image/*" capture="environment" onchange="pick('${k}',this)"><input id="${k}gal" type="file" accept="image/*" onchange="pick('${k}',this)"><img class="preview" id="${k}preview" hidden>`}
-function openToolForm(id){if(profile?.role!=='admin')return;if(busy){msg('Подожди завершения текущей операции.');return}photos={};const t=tools.find(x=>x.id===id)||{};msg('');$('view').innerHTML=`<h2>${id?'Редактировать':'Новый инструмент'}</h2><article><small>${id?inv(t):'Инвентарный номер присвоится при сохранении'}</small><form onsubmit="save(event,'${id||''}')">${photoField('photo','Фото инструмента')}${photoField('label','Фото заводского номера')}<details ${id?'open':''}><summary>Название и заводской номер</summary>${[['name','Название'],['manufacturer','Производитель'],['model','Модель'],['serial_number','Серийный номер'],['serial_note','Причина отсутствия номера'],['category','Категория']].map(([k,l])=>`<label>${l}</label><input id="${k}" value="${E(t[k])}">`).join('')}</details><details><summary>Покупка, гарантия и обслуживание</summary>${[['purchase_date','Дата покупки'],['warranty_until','Гарантия до'],['service_due','Следующее обслуживание / калибровка']].map(([k,l])=>`<label for="${k}">${l}</label><input type="date" id="${k}" value="${E(t[k])}">`).join('')}<label for="notes">Примечания</label><textarea id="notes" rows="3" style="width:100%;font:inherit;border:1px solid #cbd4df;border-radius:10px;padding:12px">${E(t.notes)}</textarea></details><small>ИИ пока не подключён. Можно сохранить фото без заполнения полей.</small><button name="draft" value="1">Сохранить черновик</button><button class="alt" name="complete" value="1">Завершить регистрацию</button></form></article>`;window.scrollTo(0,0)}
-function pick(k,input){const f=input.files[0];if(!f)return;photos[k]=f;const im=$(k+'preview');if(im.src.startsWith('blob:'))URL.revokeObjectURL(im.src);im.src=URL.createObjectURL(f);im.hidden=false}
+let viewRevision=0;
+function openView(){
+  window.scrollTo(0,0);
+  resetPhotos();
+  editorSnapshot=null;
+  const revision=++viewRevision;
+  return ()=>revision===viewRevision;
+}
+function login(){
+  openView();
+  sessionUser=null;profile=null;busy=false;listFilters=null;tools=[];transfers=[];employees.clear();
+  fullCards.clear();catalogLoaded=false;listStatesReady=false;
+  serviceDates.clear();listStates.clear();updateWriteRecovery();
+  $('nav').hidden=true;
+  $('nav').replaceChildren();
+  $('view').innerHTML='<article><h2>Вход</h2><form onsubmit="signIn(event)"><label for="email">Электронная почта</label><input id="email" type="email" autocomplete="username" required><label for="password">Пароль</label><input id="password" type="password" autocomplete="current-password" required><button>Войти</button></form></article>';
+  msg('');
+}
+async function signIn(e){
+  e.preventDefault();
+  if(busy)return;
+  const operation=busy=Symbol(), current=openView();
+  msg('Вход…');
+  try{
+    check(await db.auth.signInWithPassword({email:$('email').value,password:$('password').value}));
+    if(current())await start();
+  }catch(e){if(current())fail(e)}
+  finally{if(busy===operation)busy=false}
+}
+const readEmployee=userId=>db.from('employees').select('id,name,role,active').eq('user_id',userId).maybeSingle().then(check);
+function accessChanged(){
+  login();
+  msg('Учётная запись или права изменились. Войдите заново.');
+}
+async function verifyAccess(){
+  const previous=profile, user=sessionUser;
+  if(!previous||!user)return false;
+  const session=check(await db.auth.getSession()).session;
+  if(previous!==profile)return false;
+  const employee=session?.user.id===user ? await readEmployee(user) : null;
+  if(previous!==profile)return false;
+  if(!employee?.active||employee.id!==previous.id||employee.role!==previous.role){
+    accessChanged();
+    return false;
+  }
+  return true;
+}
+async function start(){
+  const current=openView();
+  try{
+    const session=check(await db.auth.getSession()).session;
+    if(!current())return;
+    if(!session){login();return}
+    sessionUser=session.user.id;
+    const employee=await readEmployee(sessionUser);
+    if(!current())return;
+    if(!employee?.active||!['admin','foreman','worker'].includes(employee.role)){
+      login();msg('Учётная запись не активна или не имеет доступа.');return;
+    }
+    profile=employee;
+    nav();
+    updateWriteRecovery();
+    const target=new URLSearchParams(location.search).get('tool');
+    if(target)await openQrTarget(target);
+    else await list();
+  }catch(e){if(current()){login();fail(e)}}
+}
+let listFilters=null;
+function backToList(){return list(listFilters,'',true)}
+async function openQrTarget(target){
+  if(!profile)return;
+  const current=openView();
+  const number=Number(target.slice(3));
+  if(!/^VE-\d{6,}$/.test(target)||!Number.isSafeInteger(number)||inv({inventory_number:number})!==target){
+    return list(null,'Некорректный номер на QR-коде.');
+  }
+  $('view').innerHTML='<h2>Карточка инструмента</h2>';
+  msg('Открываю инструмент…');
+  try{
+    const tool=check(await db.from('tools').select(cardFields).eq('inventory_number',number).maybeSingle());
+    if(!current())return;
+    if(!tool)return list(null,'Инструмент не найден или недоступен.');
+    history.replaceState(null,'',location.pathname);
+    fullCards.set(tool.id,tool);
+    await detail(tool.id,tool);
+  }catch(e){if(current())showReadRetry(e,()=>openQrTarget(target))}
+}
+function showReadRetry(error,retry){
+  fail(error);
+  const button=document.createElement('button');
+  button.type='button';
+  button.className='alt';
+  button.textContent='Повторить загрузку';
+  button.onclick=retry;
+  $('view').append(button);
+}
+function catalogInput(){
+  clearTimeout(searchTimer);
+  shownCards=60;
+  if(listFilters)listFilters.search=$('search').value;
+  const current=viewRevision;
+  searchTimer=setTimeout(()=>{if(current===viewRevision)cards()},180);
+}
+async function list(filters=null,success='',useCache=false){
+  if(!profile)return;
+  const current=openView();
+  clearTimeout(searchTimer);
+  shownCards=60;
+  let cache=useCache&&catalogLoaded;
+  let stale=false;
+  msg('Загрузка…');
+  $('view').innerHTML='<h2>Инструменты</h2>';
+  try{
+    const directory=cache?null:Promise.resolve(db.rpc('get_employees')).then(check).catch(()=>null);
+    if(!cache){
+      try{
+        const inventory=await fetchTools(current);
+        if(!current())return;
+        tools=inventory;
+        fullCards.clear();
+        catalogLoaded=true;
+        listStatesReady=false;
+      }catch(error){
+        if(!current())return;
+        if(!catalogLoaded)throw error;
+        cache=true;
+        stale=true;
+      }
+    }
+    $('view').innerHTML='<h2>Инструменты · '+tools.length+'</h2>'+(profile.role==='admin'?'<button onclick="openToolForm()">＋ Добавить инструмент</button>':'')+'<input id="search" aria-label="Поиск инструмента" placeholder="Название, номер или ответственный" oninput="catalogInput()"><select id="stateFilter" aria-label="Состояние инструмента" onchange="shownCards=60;cards()"><option value="">Все состояния</option><option value="problem">Все проблемные</option><option value="working">Исправен</option><option value="broken">Требует ремонта</option><option value="service">В сервисе</option><option value="lost">Утерян</option></select><select id="maintenanceFilter" aria-label="Срок обслуживания" onchange="shownCards=60;cards()"><option value="">Все сроки обслуживания</option><option id="maintenanceAttention" value="attention">Нужно внимание</option><option value="overdue">Просрочено</option><option value="today">Сегодня</option><option value="soon">В ближайшие 30 дней</option><option value="unset">Без даты ежегодной проверки</option></select><div id="stateRetry"></div><div id="cards"></div>';
+    if(filters){
+      $('search').value=filters.search;
+      $('stateFilter').value=filters.state;
+      $('maintenanceFilter').value=filters.maintenance;
+    }
+    cards();
+    msg(success);
+    if(stale){
+      showReadRetry(Error('Список не обновился. Показаны ранее загруженные данные.'),()=>list(listFilters,success));
+      if(success)msg(success+' Список не обновился. Показаны ранее загруженные данные.');
+    }
+    if(!cache){
+      const loadDirectory=async()=>{
+        const rows=await directory;
+        if(!current()||!rows)return;
+        setDirectory(rows);
+        cards();
+      };
+      await Promise.all([loadDirectory(),refreshListStates(current)]);
+    }else{
+      // The inventory is cached, but service events can change in another session.
+      await refreshListStates(current);
+    }
+  }catch(e){if(current()){
+    showReadRetry(e,()=>list(filters,success));
+    if(success)msg(success+' Список не обновился.');
+  }}
+}
+let serviceDates=new Map(),listStates=new Map(),listStatesReady=false,serviceStateRevision=0;
+async function refreshListStates(current){
+  const revision=++serviceStateRevision;
+  const controls=$('stateRetry');
+  const notice=document.createElement('small');
+  notice.setAttribute('role','status');
+  notice.textContent=listStatesReady
+    ? 'Обновляем состояния. Показаны ранее загруженные состояния.'
+    : 'Загружаем состояния инструментов…';
+  controls.replaceChildren(notice);
+  const visible=()=>current()&&revision===serviceStateRevision;
+  const states=new Map(), dates=new Map(), previousStatusFound=new Set();
+  try{
+    const rows=await allRows(()=>db.from('tool_service_events').select('tool_id,status,created_at,id')
+      .order('created_at',{ascending:false}).order('id',{ascending:false}),visible);
+    if(!visible())return;
+    for(const e of rows){
+      if(!states.has(e.tool_id))states.set(e.tool_id,e.status);
+      if(states.get(e.tool_id)!=='service'||previousStatusFound.has(e.tool_id))continue;
+      if(e.status==='service')dates.set(e.tool_id,e.created_at);
+      else previousStatusFound.add(e.tool_id);
+    }
+    listStates=states;serviceDates=dates;listStatesReady=true;
+    controls.replaceChildren();
+  }catch{
+    if(visible()){
+      notice.textContent=listStatesReady
+        ? 'Не удалось обновить состояния. Показаны ранее загруженные состояния.'
+        : 'Не удалось загрузить состояния инструментов.';
+      const retry=document.createElement('button');
+      retry.type='button';
+      retry.className='alt';
+      retry.textContent='Повторить загрузку состояний';
+      retry.onclick=()=>refreshListStates(current);
+      controls.append(retry);
+    }
+  }
+  if(visible())cards();
+}
+function serviceAge(d){
+  if(!Number.isFinite(eventTimestamp(d)))return '<small>Дата сдачи неизвестна</small>';
+  const day=tallinnDay.format(new Date(d));
+  const days=Math.max(0,dayDifference(day,tallinnDay.format(new Date())));
+  return '<small style="color:'+(days>=14?'#b42318':days>=7?'#98500a':'#536579')+'">Сдан: '+displayDay(day)+' · дней в сервисе: '+days+(days>=7?' · пора уточнить готовность':'')+'</small>';
+}
+function maintenanceBadge(due){
+  return due ? `<small class="maintenance-${due.kind}">${E(due.label)}</small>` : '';
+}
+let renderedMaintenanceDay;
+function cards(){
+  const q=$('search').value.trim().toLowerCase();
+  const state=$('stateFilter').value, filter=$('maintenanceFilter').value;
+  listFilters={search:$('search').value,state,maintenance:filter};
+  const today=renderedMaintenanceDay=tallinnDay.format(new Date());
+  const inventory=tools.map(t=>({t, status:listStates.get(t.id)||'working', due:maintenance(t,today)}));
+  const needsAttention=due=>Boolean(due&&due.kind!=='scheduled');
+  $('maintenanceAttention').textContent='Нужно внимание · '+inventory.filter(({due})=>needsAttention(due)).length;
+  const rows=inventory.filter(({t})=>[t.name,t.manufacturer,t.model,t.serial_number,inv(t),holderName(t.holder_id)].join(' ').toLowerCase().includes(q))
+    .filter(({status,due})=>{
+      const stateMatches=!state||(listStatesReady&&(state==='problem'?status!=='working':status===state));
+      const dateMatches=!filter||(filter==='attention'?needsAttention(due):due?.kind===filter);
+      return stateMatches&&dateMatches;
+    });
+  if(filter)rows.sort((a,b)=>(a.t.service_due||'9999').localeCompare(b.t.service_due||'9999'));
+  $('cards').innerHTML=rows.slice(0,shownCards).map(({t,status,due})=>`<article><h3>${E(t.name||t.model||'Без названия')}</h3>
+    <small>${inv(t)} · ${E(t.serial_number||'Номер не указан')}</small>
+    <p>${t.registration_status==='draft'?'Черновик':'Зарегистрирован'} · ${E(holderName(t.holder_id))}</p>
+    <p>${listStatesReady?serviceBadge(status):'<small>Состояние не загружено</small>'}</p>
+    ${listStatesReady&&status==='service'?serviceAge(serviceDates.get(t.id)):''}
+    ${maintenanceBadge(due)}<button class="alt" onclick="detail('${t.id}')">Открыть</button></article>`).join('')
+    || (state&&!listStatesReady?'':'<article>Нет инструментов</article>');
+  if(rows.length>shownCards)$('cards').insertAdjacentHTML('beforeend','<button class="alt" onclick="shownCards+=60;cards()">Показать ещё</button>');
+}
+function photoField(k,title){
+  return `<div role="group" aria-labelledby="${k}title">
+    <strong id="${k}title">${title}</strong>
+    <div class="two">
+      <button type="button" class="alt" onclick="document.getElementById('${k}cam').click()">📷 Камера</button>
+      <button type="button" class="alt" onclick="document.getElementById('${k}gal').click()">Галерея</button>
+    </div>
+    <input id="${k}cam" type="file" accept="image/*" capture="environment" onchange="pick('${k}',this)">
+    <input id="${k}gal" type="file" accept="image/*" onchange="pick('${k}',this)">
+    <img class="preview" id="${k}preview" hidden alt="${title}">
+    <small id="${k}upload" aria-live="polite"></small>
+    <button id="${k}discard" type="button" class="alt" hidden onclick="discardPhoto('${k}')"
+      aria-label="Отменить выбор · ${title}">Отменить выбор</button>
+  </div>`;
+}
+function discardPhoto(key){
+  if(busy||!photos[key])return;
+  URL.revokeObjectURL(photos[key].preview);
+  delete photos[key];
+  const image=$(key+'preview');
+  image.hidden=true;
+  image.removeAttribute('src');
+  $(key+'discard').hidden=true;
+  $(key+'upload').textContent='';
+  msg('');
+}
+function openToolForm(id){
+  if(profile?.role!=='admin'||busy)return;
+  const tool=id?fullCards.get(id):{};
+  if(!tool){detail(id);return}
+  openView();
+  editorSnapshot={...tool};
+  const registered=tool.registration_status==='complete';
+  msg('');
+  $('view').innerHTML=`<h2>${id?'Редактировать':'Новый инструмент'}</h2><article>
+    <small>${id?inv(tool):'Инвентарный номер присвоится при сохранении'}</small>
+    <form onsubmit="save(event,'${id||''}')">
+      ${photoField('photo','Фото инструмента')}${photoField('label','Фото заводского номера')}
+      <details open><summary>Название и заводской номер</summary>
+        ${[['name','Название'],['manufacturer','Производитель'],['model','Модель'],['serial_number','Серийный номер'],
+          ['serial_note','Причина отсутствия номера'],['category','Категория']].map(([key,label])=>
+          `<label for="${key}">${label}</label><input id="${key}" value="${E(tool[key])}">`).join('')}
+      </details>
+      <details><summary>Покупка, гарантия и обслуживание</summary>
+        ${[['purchase_date','Дата покупки'],['warranty_until','Гарантия до'],['service_due','Следующее обслуживание / калибровка']]
+          .map(([key,label])=>`<label for="${key}">${label}</label><input type="date" id="${key}" value="${E(tool[key])}">`).join('')}
+        <label for="notes">Примечания</label><textarea id="notes" rows="3" style="width:100%;font:inherit;border:1px solid #cbd4df;border-radius:10px;padding:12px">${E(tool.notes)}</textarea>
+      </details>
+      ${registered?'<button type="submit">Сохранить изменения</button>':
+        '<button type="submit" name="draft">Сохранить черновик</button><button type="submit" class="alt" name="complete">Завершить регистрацию</button>'}
+      <button type="button" class="alt" onclick="${id?`detail('${id}')`:'backToList()'}">Назад</button>
+    </form></article>`;
+}
+function resetPhotos(){
+  for(const entry of Object.values(photos))URL.revokeObjectURL(entry.preview);
+  photos={};
+}
+function pick(key,input){
+  const file=input.files[0];
+  if(!file||busy)return;
+  if(photos[key])URL.revokeObjectURL(photos[key].preview);
+  const preview=URL.createObjectURL(file);
+  photos[key]={file,preview};
+  const image=$(key+'preview');
+  image.src=preview;
+  image.hidden=false;
+  $(key+'discard').hidden=false;
+  input.value='';
+  $(key+'upload').textContent='';
+}
 async function compress(f){const url=URL.createObjectURL(f);try{const im=new Image();im.src=url;await new Promise((ok,no)=>{im.onload=ok;im.onerror=no});const scale=Math.min(1,1800/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*scale);c.height=Math.round(im.height*scale);c.getContext('2d').drawImage(im,0,0,c.width,c.height);return await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error('Не удалось обработать фото')),'image/jpeg',.88))}finally{URL.revokeObjectURL(url)}}
-async function save(e,id){e.preventDefault();if(profile?.role!=='admin'||busy)return;const complete=e.submitter?.name==='complete';const data={};for(const k of ['name','manufacturer','model','serial_number','serial_note','category'])data[k]=$(k).value.trim()||null;for(const k of ['purchase_date','warranty_until','service_due','notes'])data[k]=$(k).value.trim()||null;if(data.purchase_date&&data.warranty_until&&data.warranty_until<data.purchase_date){msg('Дата окончания гарантии не может быть раньше покупки.');return}if(complete&&(!data.name||(!data.serial_number&&!data.serial_note))){msg('Для завершения нужны название и номер или причина его отсутствия.');return}if(!id&&!data.name&&!photos.photo&&!photos.label){msg('Добавь хотя бы фото или название.');return}data.registration_status=complete?'complete':'draft';busy=true;const buttons=e.target.querySelectorAll('button');buttons.forEach(b=>b.disabled=true);msg('Сохранение…');const uploaded=[];let committed=false;try{for(const [k,f] of Object.entries(photos)){const blob=await compress(f);const path=profile.id+'/'+crypto.randomUUID()+'.jpg';check(await db.storage.from('tool-photos').upload(path,blob,{contentType:'image/jpeg'}));uploaded.push(path);data[k==='photo'?'photo_path':'label_photo_path']=path}const row=check(await (id?db.from('tools').update(data).eq('id',id):db.from('tools').insert(data)).select().single());committed=true;await list();msg('Сохранено: '+inv(row))}catch(e){if(!committed&&uploaded.length)await db.storage.from('tool-photos').remove(uploaded);fail(e)}finally{busy=false;buttons.forEach(b=>b.disabled=false)}}
-async function detail(id){const t=tools.find(x=>x.id===id);if(!t)return;msg('');$('view').innerHTML=`<h2>${E(t.name||'Черновик')}</h2><article><h3>${inv(t)}</h3><p>${E(t.manufacturer)} ${E(t.model)}</p><p>Заводской номер: ${E(t.serial_number||t.serial_note||'Не указан')}</p><p>${t.registration_status==='draft'?'Черновик':'Зарегистрирован'}</p><p><b>Ответственный:</b> ${E(holderName(t.holder_id))}</p><div id="serviceStatus"><small>Загрузка состояния…</small></div><div id="pics"></div><details><summary>Дополнительная информация</summary>${[['category','Категория'],['purchase_date','Дата покупки'],['warranty_until','Гарантия до'],['service_due','Следующее обслуживание / калибровка'],['notes','Примечания']].map(([k,l])=>`<p><small>${l}</small>${E(t[k]?(k.endsWith('_date')||k.endsWith('_until')||k.endsWith('_due')?t[k].split('-').reverse().join('.'):t[k]):'Не указано')}</p>`).join('')}</details>${canSend(t)?`<button onclick="transferForm('${id}')">⇄ Передать инструмент</button>`:''}${profile.role==='admin'?`<button class="alt" onclick="openToolForm('${id}')">Редактировать</button>`:''}<button class="alt" onclick="servicePage('${id}')">Состояние и ремонт</button><button class="alt" onclick="qrPage('${id}')">▦ QR-код</button><button class="alt" onclick="list()">Назад</button></article>`;loadServiceStatus(id);try{for(const [p,label] of [[t.photo_path,'Фото инструмента'],[t.label_photo_path,'Фото заводского номера']].filter(x=>x[0])){const u=check(await db.storage.from('tool-photos').createSignedUrl(p,120)).signedUrl;const target=$('pics');if(!target)return;const im=document.createElement('img');im.className='full';im.src=u;im.alt=label;const caption=document.createElement('small');caption.textContent=label;target.appendChild(caption);target.appendChild(im)}}catch(e){fail(e)}}
+async function save(e,id){
+  e.preventDefault();
+  const original=editorSnapshot;
+  if(profile?.role!=='admin'||busy||!original)return;
+  const complete=original.registration_status==='complete'||e.submitter?.name==='complete';
+  const values={};
+  for(const key of ['name','manufacturer','model','serial_number','serial_note','category','purchase_date','warranty_until','service_due','notes']){
+    const value=$(key).value.trim();
+    values[key]=value||null;
+  }
+  const changed=key=>values[key]!==((original[key]??'').trim()||null);
+  if(values.purchase_date&&values.warranty_until&&values.warranty_until<values.purchase_date&&
+    (!id||changed('purchase_date')||changed('warranty_until'))){
+    msg('Дата окончания гарантии не может быть раньше покупки.');return;
+  }
+  const mustValidateRegistration=original.registration_status!=='complete'||['name','serial_number','serial_note'].some(changed);
+  if(complete&&mustValidateRegistration&&(!values.name||(!values.serial_number&&!values.serial_note))){
+    msg('Для завершения нужны название и номер или причина его отсутствия.');return;
+  }
+  const selectedPhotos=Object.entries(photos);
+  if(!id&&!values.name&&!selectedPhotos.length){msg('Добавьте хотя бы фото или название.');return}
+  if(!id||complete&&original.registration_status!=='complete')values.registration_status=complete?'complete':'draft';
+  const data=id?Object.fromEntries(Object.entries(values).filter(([key])=>changed(key))):values;
+  if(id&&!selectedPhotos.length&&!Object.keys(data).length){msg('Изменений нет.');return}
+  const employee=profile;
+  const controls=e.target.querySelectorAll('button,input,textarea');
+  controls.forEach(control=>control.disabled=true);
+  let row;
+  try{
+    await runWrite('Сохранение…',async(current)=>{
+      const uploads=await Promise.allSettled(selectedPhotos.map(async([key,entry])=>{
+        const status=$(key+'upload');
+        if(!entry.path){
+          status.textContent='Обработка фото…';
+          let blob;
+          try{blob=await compress(entry.file)}
+          catch{
+            status.textContent='Не удалось прочитать фото. Отмените выбор или замените файл.';
+            throw Error('Проверьте выбранное фото. Попробуйте JPEG или PNG.');
+          }
+          status.textContent='Загрузка…';
+          try{
+            if(!current()||profile!==employee)throw Error('Форма закрыта');
+            const path=employee.id+'/'+crypto.randomUUID()+'.jpg';
+            check(await db.storage.from('tool-photos').upload(path,blob,{contentType:'image/jpeg'}));
+            entry.path=path;
+          }catch{
+            status.textContent='Фото не загружено. Сохраните ещё раз для повтора.';
+            throw Error('Одно или несколько фото не загружены. Повторите сохранение для этих фото.');
+          }
+        }
+        status.textContent='Фото загружено';
+        data[key==='photo'?'photo_path':'label_photo_path']=entry.path;
+      }));
+      if(!current()||profile!==employee)return;
+      const failure=uploads.find(result=>result.status==='rejected');
+      if(failure)throw failure.reason;
+      row=await submitOnce('карточка инструмента',()=>{
+        if(!id)return db.from('tools').insert(data).select('id,inventory_number').single();
+        let update=db.from('tools').update(data).eq('id',id);
+        // Compare all fields involved in a cross-field check, even when only one changed.
+        const guards=new Set(Object.keys(data));
+        if(changed('purchase_date')||changed('warranty_until')){
+          guards.add('purchase_date').add('warranty_until');
+        }
+        if(data.registration_status||['name','serial_number','serial_note'].some(changed)){
+          guards.add('registration_status').add('name').add('serial_number').add('serial_note');
+        }
+        for(const key of guards){
+          const before=original[key]??null;
+          update=before===null?update.is(key,null):update.eq(key,before);
+        }
+        return update.select('id,inventory_number').maybeSingle();
+      });
+      if(!row)throw Error('Карточка изменилась или недоступна. Откройте её заново и проверьте данные.');
+    },()=>list(listFilters,'Сохранено: '+inv(row)));
+  }finally{controls.forEach(control=>control.disabled=false)}
+}
+const findTool=id=>fullCards.get(id)||tools.find(tool=>tool.id===id);
+
+async function detail(id,loaded){
+  if(!profile)return;
+  const current=openView();
+  if(!loaded){
+    $('view').innerHTML='<h2>Карточка инструмента</h2>';
+    msg('Загрузка…');
+    try{loaded=check(await db.from('tools').select(cardFields).eq('id',id).maybeSingle())}
+    catch(e){if(current())showReadRetry(e,()=>detail(id));return}
+  }
+  if(!current())return;
+  if(!loaded)return list(null,'Инструмент не найден или недоступен.');
+  const t=loaded;
+  fullCards.set(id,t);
+  const position=tools.findIndex(tool=>tool.id===id);
+  if(position!==-1)tools[position]=t;
+  renderedMaintenanceDay=tallinnDay.format(new Date());msg('');$('view').innerHTML=`<h2>${E(t.name||'Черновик')}</h2><article><h3>${inv(t)}</h3><p>${E(t.manufacturer)} ${E(t.model)}</p><p>Заводской номер: ${E(t.serial_number||t.serial_note||'Не указан')}</p><p>${t.registration_status==='draft'?'Черновик':'Зарегистрирован'}</p><p><b>Ответственный:</b> <span id="cardHolder">${E(holderName(t.holder_id))}</span></p><div id="serviceStatus"><small>Загрузка состояния…</small></div><div id="cardMaintenance" data-tool="${id}">${maintenanceBadge(maintenance(t,renderedMaintenanceDay))}</div><div id="pics"></div><details><summary>Дополнительная информация</summary>${[['category','Категория'],['purchase_date','Дата покупки'],['warranty_until','Гарантия до'],['service_due','Следующее обслуживание / калибровка'],['notes','Примечания']].map(([k,l])=>`<p><small>${l}</small>${E(t[k]?(k.endsWith('_date')||k.endsWith('_until')||k.endsWith('_due')?t[k].split('-').reverse().join('.'):t[k]):'Не указано')}</p>`).join('')}</details>${canSend(t)?`<button onclick="transferForm('${id}')">⇄ Передать инструмент</button>`:''}${profile.role==='admin'?`<button class="alt" onclick="openToolForm('${id}')">Редактировать</button>`:''}<button class="alt" onclick="servicePage('${id}')">Состояние и ремонт</button><button class="alt" onclick="qrPage('${id}')">▦ QR-код</button><button class="alt" onclick="backToList()">Назад</button></article>
+<article><details id="toolHistory"><summary><strong>История инструмента</strong></summary><small>Время Эстонии</small><div class="history-output" aria-live="polite"></div></details></article>`;
+ const historyPanel=$('toolHistory');
+ historyPanel.addEventListener('toggle',function openHistory(){
+   if(!historyPanel.open)return;
+   historyPanel.removeEventListener('toggle',openHistory);
+   loadToolHistory(t,historyPanel.querySelector('.history-output'),current);
+ });
+
+  loadServiceStatus(id,current);
+  const images=[[t.photo_path,'Фото инструмента'],[t.label_photo_path,'Фото заводского номера']];
+  for(const [path,label] of images){
+    if(!path)continue;
+    const slot=document.createElement('div');
+    $('pics').append(slot);
+    loadPicture(slot,path,label,current);
+  }
+  if(t.holder_id&&!employees.has(t.holder_id)){
+    try{
+      const names=check(await db.rpc('get_employees'));
+      if(current()&&names){
+        setDirectory(names);
+        $('cardHolder').textContent=holderName(t.holder_id);
+      }
+    }catch{ /* The card remains usable without the directory. */ }
+  }
+}
+
+async function loadPicture(slot,path,label,current){
+  const caption=document.createElement('small');
+  caption.textContent=label;
+  const status=document.createElement('small');
+  status.textContent='Загрузка…';
+  slot.replaceChildren(caption,status);
+  const retry=()=>{
+    if(!current()||!slot.isConnected)return;
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='alt';
+    button.textContent='Повторить · '+label;
+    button.onclick=()=>loadPicture(slot,path,label,current);
+    slot.replaceChildren(caption,button);
+  };
+  try{
+    const url=check(await db.storage.from('tool-photos').createSignedUrl(path,120)).signedUrl;
+    if(!current()||!slot.isConnected)return;
+    const img=document.createElement('img');
+    img.className='full';img.alt=label;
+    img.onload=()=>status.remove();
+    img.onerror=retry;
+    slot.append(img);
+    img.src=url;
+  }catch{retry()}
+}
 async function qrPage(id){
- const t=tools.find(x=>x.id===id);if(!profile||!t)return;
- msg('');const url=new URL(location.pathname,location.origin);url.searchParams.set('tool',inv(t));
+ const t=findTool(id);if(!profile||!t)return;
+ openView();msg('');const url=new URL(location.pathname,location.origin);url.searchParams.set('tool',inv(t));
  $('view').innerHTML=`<h2>QR-код инструмента</h2><article><div style="text-align:center"><canvas id="qrCanvas" style="width:240px;max-width:100%;height:auto"></canvas><h3>${inv(t)}</h3><small>VekontEhitus · тестовая наклейка</small></div><small>Для открытия карточки наведи обычную камеру телефона на код. Требуется вход в программу.</small><button id="qrSave" disabled>Сохранить наклейку PNG</button><button class="alt" onclick="detail('${id}')">Назад</button></article>`;
  try{if(typeof qrcode!=='function')throw Error('Библиотека QR не загрузилась');const c=$('qrCanvas');const qr=qrcode(0,'M');qr.addData(url.href);qr.make();const n=qr.getModuleCount(),scale=Math.floor(480/(n+8));c.width=c.height=(n+8)*scale;const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,c.width,c.height);g.fillStyle='black';for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))g.fillRect((x+4)*scale,(y+4)*scale,scale,scale);const b=$('qrSave');if(!b)return;b.disabled=false;b.onclick=()=>{const out=document.createElement('canvas');out.width=480;out.height=560;const ctx=out.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,480,560);ctx.drawImage(c,(480-c.width)/2,(480-c.height)/2);ctx.fillStyle='black';ctx.textAlign='center';ctx.font='bold 30px Arial';ctx.fillText(inv(t),240,505);ctx.font='22px Arial';ctx.fillText('VekontEhitus',240,538);const a=document.createElement('a');a.href=out.toDataURL('image/png');a.download=inv(t)+'.png';a.click()};}catch(e){fail(e)}
 }
 const serviceLabels={working:'Исправен',broken:'Требует ремонта',service:'В сервисе',lost:'Утерян'};const serviceColors={working:'#229653',broken:'#e58a23',service:'#3277cf',lost:'#d64040'};function serviceBadge(k){return '<span style="display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:7px;background:'+(serviceColors[k]||'#888')+'"></span>'+E(serviceLabels[k]||'Неизвестно')}
-async function serviceEvents(id){return check(await db.from('tool_service_events').select('*').eq('tool_id',id).order('created_at',{ascending:false}).order('id',{ascending:false}))}
-async function loadServiceStatus(id){const el=$('serviceStatus');try{const events=await serviceEvents(id);if(el&&el.isConnected)el.innerHTML=serviceBadge(events[0]?.status||'working')}catch(e){if(el&&el.isConnected)el.textContent='Состояние недоступно'}}
-async function servicePage(id){const t=tools.find(x=>x.id===id);if(!profile||!t)return;msg('Загрузка…');try{const events=await serviceEvents(id);const current=events[0]?.status||'working';const options=(profile.role==='admin'?['broken','service','working','lost']:['broken','lost']).map(k=>`<option value="${k}">${serviceLabels[k]}</option>`).join('');$('view').innerHTML=`<h2>Состояние и ремонт</h2><article><h3>${E(t.name||inv(t))} · ${inv(t)}</h3><p>${serviceBadge(events[0]?.status||'working')}</p><form onsubmit="saveService(event,'${id}')"> ${profile.role==='admin'?`<button type="button" onclick="quickService('${id}','service')" ${current==='service'?'disabled':''}>Сдать в сервис Hilti</button><button type="button" class="alt" onclick="quickService('${id}','working')" ${current!=='service'?'disabled':''}>Забрал из сервиса</button>`:''}<label>Новое состояние</label><select id="serviceState">${options}</select><label>Описание / результат ремонта</label><textarea id="serviceNote" required maxlength="2000" rows="4" style="width:100%;font:inherit;padding:12px"></textarea><button>Сохранить запись</button></form><button class="alt" onclick="detail('${id}')">Назад</button></article><h2>История обслуживания</h2>${events.map(e=>`<article><h3>${serviceBadge(e.status)}</h3><small>${E(new Date(e.created_at).toLocaleString('ru-RU',{timeZone:'Europe/Tallinn'}))} · ${E(holderName(e.employee_id))}</small><p style="white-space:pre-wrap">${E(e.notes)}</p></article>`).join('')||'<article>Записей пока нет.</article>'}`;msg('')}catch(e){fail(e)}}
-async function saveService(e,id){e.preventDefault();if(!profile||busy)return;const notes=$('serviceNote').value.trim();if(!notes){msg('Опиши проблему или результат ремонта.');return}busy=true;try{check(await db.from('tool_service_events').insert({tool_id:id,employee_id:profile.id,status:$('serviceState').value,notes}));await servicePage(id);msg('Запись сохранена')}catch(e){fail(e)}finally{busy=false}}
-async function quickService(id,status){if(!profile||profile.role!=='admin'||busy)return;if(!confirm(status==='service'?'Подтвердить сдачу инструмента в Hilti?':'Подтвердить возврат исправного инструмента из сервиса?'))return;busy=true;try{const events=await serviceEvents(id);const current=events[0]?.status||'working';if((status==='service'&&current==='service')||(status==='working'&&current!=='service'))throw Error('Состояние уже изменилось. Открой карточку заново.');check(await db.from('tool_service_events').insert({tool_id:id,employee_id:profile.id,status,notes:status==='service'?'Сдан в Hilti':'Забран из сервиса, исправен'}));await servicePage(id);msg('Запись сохранена')}catch(e){fail(e)}finally{busy=false}}
-function holderName(id){return id?(employees.find(e=>e.id===id)?.name||'Сотрудник'):'Не закреплён'}
+function queryServiceEvents(id,fields){
+  return db.from('tool_service_events').select(fields).eq('tool_id',id).order('created_at',{ascending:false}).order('id',{ascending:false});
+}
+async function latestServiceStatus(id){
+  const events=check(await queryServiceEvents(id,'status').limit(1));
+  return events[0]?.status||'working';
+}
+async function loadServiceStatus(id,current){
+  const el=$('serviceStatus');
+  try{
+    const status=await latestServiceStatus(id);
+    if(current())el.innerHTML=serviceBadge(status);
+  }catch(e){if(current())el.textContent='Состояние недоступно'}
+}
+async function servicePage(id,success=''){
+  const tool=findTool(id);
+  if(!profile||!tool)return;
+  const visible=openView();
+  const back=`<button type="button" class="alt" onclick="detail('${id}')">Назад</button>`;
+  $('view').innerHTML='<h2>Состояние и ремонт</h2>'+back;
+  msg(success?success+' Обновляю историю…':'Загрузка…');
+  try{
+    const events=await allRows(()=>queryServiceEvents(id,'id,employee_id,status,notes,created_at'),visible);
+    if(!visible())return;
+    const state=events[0]?.status||'working';
+    const admin=profile.role==='admin';
+    const options=(admin?['broken','service','working','lost']:['broken','lost'])
+      .map(key=>`<option value="${key}">${serviceLabels[key]}</option>`).join('');
+    $('view').innerHTML=`<h2>Состояние и ремонт</h2><article><h3>${E(tool.name||inv(tool))} · ${inv(tool)}</h3>
+      <p>${serviceBadge(state)}</p>
+      <form onsubmit="saveService(event,'${id}')">
+        ${admin?`<button type="button" onclick="quickService('${id}','service')" ${state==='service'?'disabled':''}>Сдать в сервис Hilti</button>
+          <button type="button" class="alt" onclick="quickService('${id}','working')" ${state!=='service'?'disabled':''}>Забрал из сервиса</button>`:''}
+        <label for="serviceState">Новое состояние</label><select id="serviceState">${options}</select>
+        <label for="serviceNote">Описание / результат ремонта</label>
+        <textarea id="serviceNote" required maxlength="2000" rows="4" style="width:100%;font:inherit;padding:12px"></textarea>
+        <button type="submit">Сохранить запись</button>
+      </form>${back}</article><h2>История обслуживания</h2>
+      ${events.map(e=>`<article><h3>${serviceBadge(e.status)}</h3>
+        <small>${eventTime(e.created_at)} · ${E(holderName(e.employee_id))}</small>
+        <p class="event-note">${E(e.notes)}</p></article>`).join('')||'<article>Записей пока нет.</article>'}`;
+    msg(success);
+  }catch(error){
+    if(visible()){
+      showReadRetry(error,()=>servicePage(id,success));
+      if(success)msg(success+' Не удалось обновить историю обслуживания.');
+    }
+  }
+}
+async function recordServiceEvent(id,status,notes,validate){
+  await runWrite('Сохранение…',async()=>{
+    try{
+      await submitOnce('состояние инструмента',()=>db.from('tool_service_events')
+        .insert({tool_id:id,employee_id:profile.id,status,notes}),validate);
+    }finally{
+      listStatesReady=false;
+      serviceStateRevision++;
+      if($('cards')){
+        const revision=viewRevision;
+        void refreshListStates(()=>revision===viewRevision);
+      }
+    }
+  },()=>servicePage(id,'Запись сохранена'));
+}
+async function saveService(e,id){
+  e.preventDefault();
+  const notes=$('serviceNote').value.trim(),status=$('serviceState').value;
+  if(!notes){msg('Опишите проблему или результат ремонта.');return}
+  await recordServiceEvent(id,status,notes);
+}
+async function quickService(id,status){
+  if(profile?.role!=='admin'||busy)return;
+  const checkingIn=status==='service';
+  const prompt=checkingIn?'Подтвердить сдачу инструмента в Hilti?':'Подтвердить возврат исправного инструмента из сервиса?';
+  if(!confirm(prompt))return;
+  const revision=viewRevision;
+  await recordServiceEvent(id,status,checkingIn?'Сдан в Hilti':'Забран из сервиса, исправен',async()=>{
+    const state=await latestServiceStatus(id);
+    if(revision!==viewRevision)throw Error('Форма закрыта. Запись не отправлена.');
+    if(checkingIn===(state==='service'))throw Error('Состояние уже изменилось. Откройте карточку заново.');
+  });
+}
+function setDirectory(rows){employees=new Map(rows.map(person=>[person.id,person]))}
+function holderName(id){return id?(employees.get(id)?.name||'Сотрудник'):'Не закреплён'}
 function canSend(t){return profile&&(profile.role==='admin'||t.holder_id===profile.id)}
 async function transferForm(id){
- const t=tools.find(x=>x.id===id);if(!t||!canSend(t))return;msg('Загрузка…');
+ const t=findTool(id);if(!t||!canSend(t))return;const current=openView();msg('Загрузка…');
+ const back=`<button type="button" class="alt" onclick="detail('${id}')">Назад</button>`;
+ $('view').innerHTML='<h2>Передать инструмент</h2>'+back;
  try{
-  employees=check(await db.rpc('get_employees'));
-  const opts=employees.filter(e=>e.id!==t.holder_id).map(e=>`<option value="${E(e.id)}">${E(e.name)}</option>`).join('');
-  $('view').innerHTML=`<h2>Передать инструмент</h2><article><h3>${E(t.name||inv(t))}</h3><p>${inv(t)}</p><p>Сейчас: ${E(holderName(t.holder_id))}</p><label>Кому передаём</label><select id="transferRecipient">${opts}</select><label>Примечание (необязательно)</label><input id="transferNote" maxlength="500" placeholder="Например, передаю на объект"><small>Ответственный изменится только после подтверждения получателем.</small><button onclick="sendTransfer('${id}')" ${opts?'':'disabled'}>Отправить на подтверждение</button><button class="alt" onclick="detail('${id}')">Назад</button></article>`;
+  const directory=check(await db.rpc('get_employees'));
+  if(!current())return;
+  setDirectory(directory);
+  const opts=directory.filter(e=>e.active!==false&&e.id!==t.holder_id).map(e=>`<option value="${E(e.id)}">${E(e.name)}</option>`).join('');
+  $('view').innerHTML=`<h2>Передать инструмент</h2><article><h3>${E(t.name||inv(t))}</h3><p>${inv(t)}</p><p>Сейчас: ${E(holderName(t.holder_id))}</p><label for="transferRecipient">Кому передаём</label><select id="transferRecipient"><option value="">Выберите получателя</option>${opts}</select><label for="transferNote">Примечание (необязательно)</label><input id="transferNote" maxlength="500" placeholder="Например, передаю на объект"><small>Ответственный изменится только после подтверждения получателем.</small><button onclick="sendTransfer('${id}')" ${opts?'':'disabled'}>Отправить на подтверждение</button>${back}</article>`;
   msg('');
- }catch(e){fail(e)}
+ }catch(e){if(current())showReadRetry(e,()=>transferForm(id))}
+}
+const pendingWrites=new Map();
+const writeKey=id=>'vekont:pending-write:'+id;
+function pendingWrite(id){
+  try{return localStorage.getItem(writeKey(id))||pendingWrites.get(id)||null}
+  catch{return pendingWrites.get(id)||null}
+}
+function setPendingWrite(id,label){
+  try{
+    if(label)localStorage.setItem(writeKey(id),label);
+    else localStorage.removeItem(writeKey(id));
+    pendingWrites.delete(id);
+  }catch{
+    if(label)pendingWrites.set(id,label);
+    else pendingWrites.delete(id);
+  }
+  updateWriteRecovery();
+}
+function updateWriteRecovery(){
+  const target=$('writeRecovery');
+  const label=profile&&pendingWrite(profile.id);
+  target.hidden=!label;
+  target.replaceChildren();
+  if(!label)return;
+  const text=document.createElement('p');
+  text.textContent='Есть операция без подтверждённого результата ('+label+'). Проверьте её в списке или истории перед новой записью.';
+  const button=document.createElement('button');
+  button.className='alt';
+  button.textContent='Результат проверен';
+  button.onclick=async()=>{
+    if(!profile||busy||!navigator.onLine)return;
+    const id=profile.id;
+    if(!confirm('Вы проверили список или историю после восстановления связи?'))return;
+    try{
+      await withWriteLock(id,()=>setPendingWrite(id,null));
+    }catch(error){fail(error)}
+  };
+  target.append(text,button);
+}
+function withWriteLock(id,action){
+  if(!navigator.locks)return Promise.resolve().then(action);
+  return navigator.locks.request(writeKey(id),{ifAvailable:true},lock=>{
+    if(!lock)throw Error('Операция уже выполняется в другой вкладке.');
+    return action();
+  });
+}
+async function submitOnce(label,send,validate){
+  const employee=profile,id=employee.id;
+  return withWriteLock(id,async()=>{
+    if(!navigator.onLine)throw Error('Нет сети. Операция не отправлена.');
+    if(profile!==employee)throw Error('Сеанс закрыт. Операция не отправлена.');
+    if(pendingWrite(id))throw Error('Сначала проверьте результат предыдущей операции.');
+    if(validate)await validate();
+    if(profile!==employee||!navigator.onLine)throw Error('Сеанс или подключение прерваны. Операция не отправлена.');
+    setPendingWrite(id,label);
+    let response;
+    try{response=await send()}
+    catch{throw Error('Ответ потерян. Проверьте результат операции перед повтором.')}
+    if(!response.error||[400,401,403,404,409,422].includes(response.status)){
+      setPendingWrite(id,null);
+      return check(response);
+    }
+    throw Error('Результат операции не подтверждён. Проверьте список или историю перед повтором.');
+  });
+}
+async function runWrite(message,write,after){
+  if(!profile||busy)return;
+  if(!navigator.onLine){msg('Нет сети. Операция не отправлена.');return}
+  if(pendingWrite(profile.id)){msg('Сначала проверьте результат предыдущей операции.');return}
+  const operation=busy=Symbol(),revision=viewRevision;
+  const current=()=>revision===viewRevision;
+  msg(message);
+  try{
+    if(!await verifyAccess()||!current())return;
+    await write(current);
+    if(current())await after();
+  }catch(e){if(current())fail(e)}
+  finally{if(busy===operation)busy=false}
 }
 async function sendTransfer(id){
- if(busy)return;busy=true;msg('Отправка запроса…');
- try{
+  const displayed=findTool(id);
+  if(!displayed||!canSend(displayed))return;
   const recipient=$('transferRecipient').value,note=$('transferNote').value;
-  if(!recipient)throw Error('Выбери получателя');
-  check(await db.rpc('request_tool_transfer',{p_tool_id:id,p_recipient_id:recipient,p_notes:note||null}));
-  await transferPage();msg('Запрос отправлен. Ответственный пока не изменился.');
- }catch(e){fail(e)}finally{busy=false}
+  await runWrite('Отправка запроса…',async(current)=>{
+    if(!recipient)throw Error('Выбери получателя');
+    await submitOnce('запрос передачи',()=>db.rpc('request_tool_transfer',{
+      p_tool_id:id,p_recipient_id:recipient,p_notes:note.trim()||null
+    }),async()=>{
+      const [tool,active]=await Promise.all([
+        Promise.resolve(db.from('tools').select('id,holder_id').eq('id',id).maybeSingle()).then(check),
+        readOpenTransfers(()=>db.from('transfers').select('id,status').eq('tool_id',id).order('id'),current)
+      ]);
+      if(!current())throw Error('Форма закрыта. Запрос не отправлен.');
+      if(!tool||tool.holder_id!==displayed.holder_id||!canSend(tool))throw Error('Ответственный изменился. Откройте карточку заново.');
+      if(active.rows.length)throw Error('У инструмента уже есть открытый запрос. Обновите список передач.');
+      if(recipient===tool.holder_id)throw Error('Инструмент уже закреплён за этим сотрудником.');
+    });
+  },()=>transferPage('Запрос отправлен. Ответственный пока не изменился.'));
 }
-async function transferPage(){
- if(!profile)return;msg('Загрузка передач…');
+const openStatuses=['requested','pending'];
+const transferFields='id,tool_id,sender_id,recipient_id,status,notes,created_at,confirmed_at';
+const transferRows=()=>db.from('transfers').select(transferFields).order('created_at',{ascending:false}).order('id',{ascending:false});
+async function readOpenTransfers(query,current){
+  try{
+    const rows=await allRows(()=>query().in('status',openStatuses),current);
+    return {rows,statuses:openStatuses};
+  }catch(error){
+    if(error.code!=='22P02'||!current())throw error;
+    // Deployments may use an enum containing only one of the active status names.
+    const groups=await Promise.all(openStatuses.map(async status=>{
+      try{return {status,rows:await allRows(()=>query().eq('status',status),current)}}
+      catch(e){if(e.code==='22P02')return null;throw e}
+    }));
+    const supported=groups.filter(Boolean);
+    if(!supported.length)throw error;
+    return {rows:supported.flatMap(group=>group.rows),statuses:supported.map(group=>group.status)};
+  }
+}
+async function transferPage(success=''){
+ if(!profile)return;
+ const current=openView();
+ $('view').innerHTML='<h2>Передачи инструментов</h2>';
+ msg('Загрузка передач…');
  try{
-  const [ts,es,tl]=await Promise.all([
-    db.from('transfers').select('*').order('created_at',{ascending:false}).limit(150),
-    db.rpc('get_employees'),
-    db.from('tools').select('*').order('inventory_number',{ascending:false})
-  ]);
-  transfers=check(ts);employees=check(es);tools=check(tl);
-  const recent=transfers.map(t=>{
-   const tool=tools.find(x=>x.id===t.tool_id),to=holderName(t.recipient_id),from=holderName(t.sender_id);
+  const {rows:pending,statuses}=await readOpenTransfers(transferRows,current);
+  if(!current())return;
+  const closed=await Promise.resolve(transferRows().not('status','in','('+statuses.join(',')+')').limit(150))
+    .then(check).catch(()=>null);
+  if(!current())return;
+  transfers=[...pending,...(closed||[])];
+  const ids=[...new Set(transfers.map(item=>item.tool_id))];
+  // Pending decisions require a fresh inventory number, even with a cached catalog.
+  const pendingIds=new Set(pending.map(item=>item.tool_id));
+  const names=new Map(tools.filter(tool=>!pendingIds.has(tool.id)).map(tool=>[tool.id,tool]));
+  const missing=ids.filter(id=>!names.has(id));
+  const directory=Promise.resolve(db.rpc('get_employees')).then(check).catch(()=>null);
+  const batches=[];
+  for(let offset=0;offset<missing.length;offset+=100){
+    batches.push(Promise.resolve(db.from('tools').select('id,name,inventory_number')
+      .in('id',missing.slice(offset,offset+100))).then(check).catch(()=>[]));
+  }
+  const [people,...labels]=await Promise.all([directory,...batches]);
+  if(!current())return;
+  if(people)setDirectory(people);
+  for(const tool of labels.flat())names.set(tool.id,tool);
+  const identified=id=>names.get(id)?.inventory_number!=null;
+  const render=t=>{
+   const tool=names.get(t.tool_id),to=holderName(t.recipient_id),from=holderName(t.sender_id);
    const statuses={requested:'Запрошен',pending:'Ожидает подтверждения',confirmed:'Подтверждена',rejected:'Отклонена',cancelled:'Отменена'};
    const confirmed=t.status==='confirmed'&&t.confirmed_at;
    const stamp=confirmed?t.confirmed_at:t.created_at;
    const dateLabel=confirmed?'Получено':'Запрос';
    const dateText=stamp&&!isNaN(Date.parse(stamp))?new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Tallinn',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(stamp)):'';
-   const canAnswer=(t.recipient_id===profile.id&&['requested','pending'].includes(t.status));
-   const canCancel=(['requested','pending'].includes(t.status)&&(profile.role==='admin'||t.sender_id===profile.id));
+   const canAnswer=identified(t.tool_id)&&t.recipient_id===profile.id&&openStatuses.includes(t.status);
+   const canCancel=identified(t.tool_id)&&openStatuses.includes(t.status)&&(profile.role==='admin'||t.sender_id===profile.id);
    return `<article><h3>${E(tool?.name||'Инструмент')} · ${tool?inv(tool):''}</h3><small>${E(from)} → ${E(to)}</small><p>${E(statuses[t.status]||t.status)}</p>${dateText?`<small style="font-size:12px;color:#536579">${E(dateLabel)} · ${E(dateText)}</small>`:""}${t.notes?`<small>${E(t.notes)}</small>`:''}${canAnswer?`<div class="two"><button onclick="answerTransfer('${t.id}',true)">Получил ✓</button><button class="alt" onclick="answerTransfer('${t.id}',false)">Отклонить</button></div>`:''}${canCancel?`<button class="alt" onclick="cancelTransfer('${t.id}')">Отменить запрос</button>`:''}</article>`;
-  }).join('');
-  $('view').innerHTML='<h2>Передачи инструментов</h2><small>Подтверждать получение может только адресат.</small>'+ (recent||'<article>Пока нет передач.</article>') ;
-  msg('');
- }catch(e){fail(e)}
+  };
+  $('view').innerHTML='<h2>Передачи инструментов</h2><button class="alt" onclick="transferPage()">Обновить</button>'+
+    '<small>Подтверждать получение может только адресат.</small>'+
+    (pending.some(item=>!identified(item.tool_id))?'<p role="alert" class="error">Часть инструментов недоступна. Обновите список, чтобы проверить номер перед ответом.</p>':'')+
+    '<h3>Открытые запросы · '+pending.length+'</h3>'+
+    (pending.map(render).join('')||'<article>Нет открытых запросов.</article>')+
+    '<h3>Недавние завершённые</h3>'+
+    (closed?.map(render).join('')||(closed?'<article>Нет завершённых передач.</article>':'<p>Завершённые передачи недоступны.</p>'));
+  msg(success);
+ }catch(e){if(current()){
+  showReadRetry(e,()=>transferPage(success));
+  if(success)msg(success+' Список не обновился.');
+ }}
 }
 async function answerTransfer(id,accept){
- if(busy)return;busy=true;msg('Сохранение ответа…');
- try{check(await db.rpc('answer_tool_transfer',{p_transfer_id:id,p_accept:accept}));await transferPage();msg(accept?'Получение подтверждено. Ответственный изменён.':'Передача отклонена. Ответственный не изменился.')}catch(e){fail(e)}finally{busy=false}
+  const item=transfers.find(transfer=>transfer.id===id);
+  if(!item||!profile||item.recipient_id!==profile.id||!openStatuses.includes(item.status))return;
+  await runWrite('Сохранение ответа…',async()=>{
+    await submitOnce(accept?'подтверждение передачи':'отклонение передачи',
+      ()=>db.rpc('answer_tool_transfer',{p_transfer_id:id,p_accept:accept}));
+  },()=>transferPage(accept?'Получение подтверждено. Ответственный изменён.':'Передача отклонена. Ответственный не изменился.'));
 }
 async function cancelTransfer(id){
- if(busy)return;busy=true;msg('Отмена…');
- try{check(await db.rpc('cancel_tool_transfer',{p_transfer_id:id}));await transferPage();msg('Передача отменена. Ответственный не изменился.')}catch(e){fail(e)}finally{busy=false}
+  const item=transfers.find(transfer=>transfer.id===id);
+  if(!item||!profile||!openStatuses.includes(item.status)||(profile.role!=='admin'&&item.sender_id!==profile.id))return;
+  await runWrite('Отмена…',async()=>{
+    await submitOnce('отмена передачи',()=>db.rpc('cancel_tool_transfer',{p_transfer_id:id}));
+  },()=>transferPage('Передача отменена. Ответственный не изменился.'));
 }
-function account(){msg('');$('view').innerHTML=`<article><h2>${E(profile.name)}</h2><p>${E(({admin:'Администратор',foreman:'Бригадир',worker:'Рабочий'})[profile.role])}</p><small>Облачная тестовая версия. Передачи с подтверждением подключены. ИИ пока не подключён.</small><button onclick="logout()">Выйти</button></article>`}async function logout(){try{check(await db.auth.signOut());login();msg('')}catch(e){fail(e)}}
-if(db)start();else{$('view').textContent='Не удалось загрузить библиотеку подключения. Обнови страницу.'}
+function account(){if(!profile)return;openView();msg('');$('view').innerHTML=`<article><h2>${E(profile.name)}</h2><p>${E(({admin:'Администратор',foreman:'Бригадир',worker:'Рабочий'})[profile.role])}</p><small>Облачная тестовая версия. Передачи с подтверждением подключены. ИИ пока не подключён.</small><button onclick="logout()">Выйти</button></article>`}async function logout(){
+  if(!profile)return;
+  login();
+  const revision=viewRevision;
+  const current=()=>revision===viewRevision;
+  const operation=busy=Symbol();
+  msg('Выход…');
+  try{check(await db.auth.signOut({scope:'local'}));if(current())msg('')}
+  catch(e){if(current())fail(e)}
+  finally{if(busy===operation)busy=false}
+}
+function refreshMaintenanceDay(){
+  const today=tallinnDay.format(new Date());
+  if(!profile||today===renderedMaintenanceDay)return;
+  if($('cards'))cards();
+  const badge=$('cardMaintenance');
+  if(badge){
+    const tool=findTool(badge.dataset.tool);
+    if(tool)badge.innerHTML=maintenanceBadge(maintenance(tool,today));
+    renderedMaintenanceDay=today;
+  }
+}
+if(db){
+  updateConnection();
+  window.addEventListener('online',updateConnection);
+  window.addEventListener('offline',updateConnection);
+  window.addEventListener('storage',event=>{
+    if(profile&&(event.key===writeKey(profile.id)||event.key===null))updateWriteRecovery();
+  });
+  db.auth.onAuthStateChange?.((event,session)=>{
+    if(event==='SIGNED_OUT')login();
+    else if(sessionUser&&session?.user.id&&session.user.id!==sessionUser)accessChanged();
+  });
+  const recheck=()=>{
+    if(profile&&!document.hidden&&navigator.onLine){
+      // A transient read failure must not discard an unsaved form. Writes recheck independently.
+      verifyAccess().catch(()=>{});
+    }
+  };
+  document.addEventListener('visibilitychange',recheck);
+  window.addEventListener('pageshow',event=>{if(event.persisted)recheck()});
+  start();
+  setInterval(refreshMaintenanceDay,30000);
+  document.addEventListener('visibilitychange',refreshMaintenanceDay);
+}else{$('view').textContent='Не удалось загрузить библиотеку подключения. Обнови страницу.'}
 </script></body></html>
