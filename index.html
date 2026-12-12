@@ -3,7 +3,12 @@ header{padding-top:calc(20px + env(safe-area-inset-top))}
 header,main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
 nav{padding-left:max(5px,env(safe-area-inset-left));padding-right:max(5px,env(safe-area-inset-right))}
 .preview[hidden]{display:none}
-article{overflow-wrap:anywhere}
+main,nav button{overflow-wrap:anywhere}
+nav button{hyphens:auto}
+input[type=date]{min-width:0;max-width:100%}
+summary{min-height:44px}
+#msg:not(:empty){position:sticky;top:env(safe-area-inset-top,0px);z-index:1;background:#eef2f6;padding:6px 0;max-height:30vh;overflow:auto}
+@media(max-width:360px){nav button:first-child{flex:1.35}nav button{flex:1}}
 nav button{min-width:0;min-height:44px}
 select,button,input{min-height:44px}
 .timeline{list-style:none;padding:0;margin:0}
@@ -11,10 +16,10 @@ select,button,input{min-height:44px}
 .event-note{white-space:pre-wrap}
 .maintenance-overdue{color:#a12727;font-weight:600}
 .maintenance-today,.maintenance-soon,.maintenance-unset{color:#98500a;font-weight:600}
- </style><link rel="apple-touch-icon" sizes="180x180" href="icon-180.png"><link rel="icon" type="image/png" href="icon-192.png"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Vekont Tools"><meta name="theme-color" content="#15243b"></head><body><header><b>Vekont<span>Ehitus</span></b><small style="color:#cbd5e1">Учёт инструмента · 1.2 Cloud</small></header><main><div id="connection" role="status" hidden></div><div id="writeRecovery" hidden></div><div id="msg" role="status"></div><div id="view">Загрузка…</div></main><nav id="nav" hidden></nav><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script><script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script><script src="tool-history.js"></script><script>
+ </style><link rel="apple-touch-icon" sizes="180x180" href="icon-180.png"><link rel="icon" type="image/png" href="icon-192.png"><link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Vekont Tools"><meta name="theme-color" content="#15243b"></head><body><header><b>Vekont<span>Ehitus</span></b><small style="color:#cbd5e1">Учёт инструмента · 1.2 Cloud</small></header><main><div id="connection" role="status" hidden></div><div id="writeRecovery" hidden></div><div id="msg" role="status"></div><div id="view">Загрузка…</div></main><nav id="nav" hidden></nav><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script><script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script><script src="tool-history.js?v=1.2.1"></script><script>
 const $=id=>document.getElementById(id), E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const db=window.supabase?.createClient('https://ugijtyuptvhuwmejpjch.supabase.co','sb_publishable_2pBeGVmxTc7eW3yKul5D4g_mMcPIEKU',{global:{fetch:boundedFetch},db:{retryEnabled:false}});
-let profile=null,tools=[],photos={},busy=false,employees=new Map(),transfers=[];
+let sessionUser=null,profile=null,tools=[],photos={},busy=false,employees=new Map(),transfers=[];
 let editorSnapshot=null;
 const msg=s=>$('msg').textContent=s;
 const check=r=>{if(r.error)throw r.error;return r.data};
@@ -43,6 +48,7 @@ function updateConnection(){
 function fail(e){msg('Ошибка: '+(e.message||e));} function nav(){ $('nav').hidden=false;$('nav').innerHTML='<button onclick="list()">▣<br>Инструменты</button>'+(profile.role==='admin'?'<button onclick="openToolForm()">＋<br>Добавить</button>':'')+'<button onclick="transferPage()">⇄<br>Передачи</button><button onclick="account()">☰<br>Профиль</button>'; }
 let viewRevision=0;
 function openView(){
+  window.scrollTo(0,0);
   resetPhotos();
   editorSnapshot=null;
   const revision=++viewRevision;
@@ -50,10 +56,11 @@ function openView(){
 }
 function login(){
   openView();
-  profile=null;busy=false;listFilters=null;tools=[];transfers=[];employees.clear();
+  sessionUser=null;profile=null;busy=false;listFilters=null;tools=[];transfers=[];employees.clear();
   fullCards.clear();catalogLoaded=false;listStatesReady=false;
   serviceDates.clear();listStates.clear();updateWriteRecovery();
   $('nav').hidden=true;
+  $('nav').replaceChildren();
   $('view').innerHTML='<article><h2>Вход</h2><form onsubmit="signIn(event)"><label for="email">Электронная почта</label><input id="email" type="email" autocomplete="username" required><label for="password">Пароль</label><input id="password" type="password" autocomplete="current-password" required><button>Войти</button></form></article>';
   msg('');
 }
@@ -68,13 +75,32 @@ async function signIn(e){
   }catch(e){if(current())fail(e)}
   finally{if(busy===operation)busy=false}
 }
+const readEmployee=userId=>db.from('employees').select('id,name,role,active').eq('user_id',userId).maybeSingle().then(check);
+function accessChanged(){
+  login();
+  msg('Учётная запись или права изменились. Войдите заново.');
+}
+async function verifyAccess(){
+  const previous=profile, user=sessionUser;
+  if(!previous||!user)return false;
+  const session=check(await db.auth.getSession()).session;
+  if(previous!==profile)return false;
+  const employee=session?.user.id===user ? await readEmployee(user) : null;
+  if(previous!==profile)return false;
+  if(!employee?.active||employee.id!==previous.id||employee.role!==previous.role){
+    accessChanged();
+    return false;
+  }
+  return true;
+}
 async function start(){
   const current=openView();
   try{
     const session=check(await db.auth.getSession()).session;
     if(!current())return;
     if(!session){login();return}
-    const employee=check(await db.from('employees').select('id,name,role,active').eq('user_id',session.user.id).maybeSingle());
+    sessionUser=session.user.id;
+    const employee=await readEmployee(sessionUser);
     if(!current())return;
     if(!employee?.active||!['admin','foreman','worker'].includes(employee.role)){
       login();msg('Учётная запись не активна или не имеет доступа.');return;
@@ -218,7 +244,7 @@ async function refreshListStates(current){
   if(visible())cards();
 }
 function serviceAge(d){
-  if(!d)return '';
+  if(!Number.isFinite(eventTimestamp(d)))return '<small>Дата сдачи неизвестна</small>';
   const day=tallinnDay.format(new Date(d));
   const days=Math.max(0,dayDifference(day,tallinnDay.format(new Date())));
   return '<small style="color:'+(days>=14?'#b42318':days>=7?'#98500a':'#536579')+'">Сдан: '+displayDay(day)+' · дней в сервисе: '+days+(days>=7?' · пора уточнить готовность':'')+'</small>';
@@ -251,7 +277,32 @@ function cards(){
     || (state&&!listStatesReady?'':'<article>Нет инструментов</article>');
   if(rows.length>shownCards)$('cards').insertAdjacentHTML('beforeend','<button class="alt" onclick="shownCards+=60;cards()">Показать ещё</button>');
 }
-function photoField(k,title){return `<label>${title}</label><div class="two"><button type="button" class="alt" onclick="document.getElementById('${k}cam').click()">📷 Камера</button><button type="button" class="alt" onclick="document.getElementById('${k}gal').click()">Галерея</button></div><input id="${k}cam" type="file" accept="image/*" capture="environment" onchange="pick('${k}',this)"><input id="${k}gal" type="file" accept="image/*" onchange="pick('${k}',this)"><img class="preview" id="${k}preview" hidden alt="${title}"><small id="${k}upload" aria-live="polite"></small>`}
+function photoField(k,title){
+  return `<div role="group" aria-labelledby="${k}title">
+    <strong id="${k}title">${title}</strong>
+    <div class="two">
+      <button type="button" class="alt" onclick="document.getElementById('${k}cam').click()">📷 Камера</button>
+      <button type="button" class="alt" onclick="document.getElementById('${k}gal').click()">Галерея</button>
+    </div>
+    <input id="${k}cam" type="file" accept="image/*" capture="environment" onchange="pick('${k}',this)">
+    <input id="${k}gal" type="file" accept="image/*" onchange="pick('${k}',this)">
+    <img class="preview" id="${k}preview" hidden alt="${title}">
+    <small id="${k}upload" aria-live="polite"></small>
+    <button id="${k}discard" type="button" class="alt" hidden onclick="discardPhoto('${k}')"
+      aria-label="Отменить выбор · ${title}">Отменить выбор</button>
+  </div>`;
+}
+function discardPhoto(key){
+  if(busy||!photos[key])return;
+  URL.revokeObjectURL(photos[key].preview);
+  delete photos[key];
+  const image=$(key+'preview');
+  image.hidden=true;
+  image.removeAttribute('src');
+  $(key+'discard').hidden=true;
+  $(key+'upload').textContent='';
+  msg('');
+}
 function openToolForm(id){
   if(profile?.role!=='admin'||busy)return;
   const tool=id?fullCards.get(id):{};
@@ -278,7 +329,6 @@ function openToolForm(id){
         '<button type="submit" name="draft">Сохранить черновик</button><button type="submit" class="alt" name="complete">Завершить регистрацию</button>'}
       <button type="button" class="alt" onclick="${id?`detail('${id}')`:'backToList()'}">Назад</button>
     </form></article>`;
-  window.scrollTo(0,0);
 }
 function resetPhotos(){
   for(const entry of Object.values(photos))URL.revokeObjectURL(entry.preview);
@@ -293,6 +343,7 @@ function pick(key,input){
   const image=$(key+'preview');
   image.src=preview;
   image.hidden=false;
+  $(key+'discard').hidden=false;
   input.value='';
   $(key+'upload').textContent='';
 }
@@ -329,21 +380,27 @@ async function save(e,id){
     await runWrite('Сохранение…',async(current)=>{
       const uploads=await Promise.allSettled(selectedPhotos.map(async([key,entry])=>{
         const status=$(key+'upload');
-        try{
-          if(!entry.path){
-            status.textContent='Загрузка…';
-            const blob=await compress(entry.file);
+        if(!entry.path){
+          status.textContent='Обработка фото…';
+          let blob;
+          try{blob=await compress(entry.file)}
+          catch{
+            status.textContent='Не удалось прочитать фото. Отмените выбор или замените файл.';
+            throw Error('Проверьте выбранное фото. Попробуйте JPEG или PNG.');
+          }
+          status.textContent='Загрузка…';
+          try{
             if(!current()||profile!==employee)throw Error('Форма закрыта');
             const path=employee.id+'/'+crypto.randomUUID()+'.jpg';
             check(await db.storage.from('tool-photos').upload(path,blob,{contentType:'image/jpeg'}));
             entry.path=path;
+          }catch{
+            status.textContent='Фото не загружено. Сохраните ещё раз для повтора.';
+            throw Error('Одно или несколько фото не загружены. Повторите сохранение для этих фото.');
           }
-          status.textContent='Фото загружено';
-          data[key==='photo'?'photo_path':'label_photo_path']=entry.path;
-        }catch{
-          status.textContent='Фото не загружено. Сохраните ещё раз для повтора.';
-          throw Error('Одно или несколько фото не загружены. Повторите сохранение для этих фото.');
         }
+        status.textContent='Фото загружено';
+        data[key==='photo'?'photo_path':'label_photo_path']=entry.path;
       }));
       if(!current()||profile!==employee)return;
       const failure=uploads.find(result=>result.status==='rejected');
@@ -351,7 +408,15 @@ async function save(e,id){
       row=await submitOnce('карточка инструмента',()=>{
         if(!id)return db.from('tools').insert(data).select('id,inventory_number').single();
         let update=db.from('tools').update(data).eq('id',id);
-        for(const key of Object.keys(data)){
+        // Compare all fields involved in a cross-field check, even when only one changed.
+        const guards=new Set(Object.keys(data));
+        if(changed('purchase_date')||changed('warranty_until')){
+          guards.add('purchase_date').add('warranty_until');
+        }
+        if(data.registration_status||['name','serial_number','serial_note'].some(changed)){
+          guards.add('registration_status').add('name').add('serial_number').add('serial_note');
+        }
+        for(const key of guards){
           const before=original[key]??null;
           update=before===null?update.is(key,null):update.eq(key,before);
         }
@@ -387,7 +452,6 @@ async function detail(id,loaded){
    loadToolHistory(t,historyPanel.querySelector('.history-output'),current);
  });
 
-  window.scrollTo(0,0);
   loadServiceStatus(id,current);
   const images=[[t.photo_path,'Фото инструмента'],[t.label_photo_path,'Фото заводского номера']];
   for(const [path,label] of images){
@@ -479,7 +543,7 @@ async function servicePage(id,success=''){
         <button type="submit">Сохранить запись</button>
       </form>${back}</article><h2>История обслуживания</h2>
       ${events.map(e=>`<article><h3>${serviceBadge(e.status)}</h3>
-        <small>${E(tallinnTime.format(new Date(e.created_at)))} · ${E(holderName(e.employee_id))}</small>
+        <small>${eventTime(e.created_at)} · ${E(holderName(e.employee_id))}</small>
         <p class="event-note">${E(e.notes)}</p></article>`).join('')||'<article>Записей пока нет.</article>'}`;
     msg(success);
   }catch(error){
@@ -533,7 +597,7 @@ async function transferForm(id){
   const directory=check(await db.rpc('get_employees'));
   if(!current())return;
   setDirectory(directory);
-  const opts=directory.filter(e=>e.id!==t.holder_id).map(e=>`<option value="${E(e.id)}">${E(e.name)}</option>`).join('');
+  const opts=directory.filter(e=>e.active!==false&&e.id!==t.holder_id).map(e=>`<option value="${E(e.id)}">${E(e.name)}</option>`).join('');
   $('view').innerHTML=`<h2>Передать инструмент</h2><article><h3>${E(t.name||inv(t))}</h3><p>${inv(t)}</p><p>Сейчас: ${E(holderName(t.holder_id))}</p><label for="transferRecipient">Кому передаём</label><select id="transferRecipient"><option value="">Выберите получателя</option>${opts}</select><label for="transferNote">Примечание (необязательно)</label><input id="transferNote" maxlength="500" placeholder="Например, передаю на объект"><small>Ответственный изменится только после подтверждения получателем.</small><button onclick="sendTransfer('${id}')" ${opts?'':'disabled'}>Отправить на подтверждение</button>${back}</article>`;
   msg('');
  }catch(e){if(current())showReadRetry(e,()=>transferForm(id))}
@@ -584,13 +648,13 @@ function withWriteLock(id,action){
   });
 }
 async function submitOnce(label,send,validate){
-  const id=profile.id;
+  const employee=profile,id=employee.id;
   return withWriteLock(id,async()=>{
     if(!navigator.onLine)throw Error('Нет сети. Операция не отправлена.');
-    if(profile?.id!==id)throw Error('Сеанс закрыт. Операция не отправлена.');
+    if(profile!==employee)throw Error('Сеанс закрыт. Операция не отправлена.');
     if(pendingWrite(id))throw Error('Сначала проверьте результат предыдущей операции.');
     if(validate)await validate();
-    if(profile?.id!==id||!navigator.onLine)throw Error('Сеанс или подключение прерваны. Операция не отправлена.');
+    if(profile!==employee||!navigator.onLine)throw Error('Сеанс или подключение прерваны. Операция не отправлена.');
     setPendingWrite(id,label);
     let response;
     try{response=await send()}
@@ -610,6 +674,7 @@ async function runWrite(message,write,after){
   const current=()=>revision===viewRevision;
   msg(message);
   try{
+    if(!await verifyAccess()||!current())return;
     await write(current);
     if(current())await after();
   }catch(e){if(current())fail(e)}
@@ -618,8 +683,8 @@ async function runWrite(message,write,after){
 async function sendTransfer(id){
   const displayed=findTool(id);
   if(!displayed||!canSend(displayed))return;
+  const recipient=$('transferRecipient').value,note=$('transferNote').value;
   await runWrite('Отправка запроса…',async(current)=>{
-    const recipient=$('transferRecipient').value,note=$('transferNote').value;
     if(!recipient)throw Error('Выбери получателя');
     await submitOnce('запрос передачи',()=>db.rpc('request_tool_transfer',{
       p_tool_id:id,p_recipient_id:recipient,p_notes:note.trim()||null
@@ -667,7 +732,9 @@ async function transferPage(success=''){
   if(!current())return;
   transfers=[...pending,...(closed||[])];
   const ids=[...new Set(transfers.map(item=>item.tool_id))];
-  const names=new Map(tools.map(tool=>[tool.id,tool]));
+  // Pending decisions require a fresh inventory number, even with a cached catalog.
+  const pendingIds=new Set(pending.map(item=>item.tool_id));
+  const names=new Map(tools.filter(tool=>!pendingIds.has(tool.id)).map(tool=>[tool.id,tool]));
   const missing=ids.filter(id=>!names.has(id));
   const directory=Promise.resolve(db.rpc('get_employees')).then(check).catch(()=>null);
   const batches=[];
@@ -679,6 +746,7 @@ async function transferPage(success=''){
   if(!current())return;
   if(people)setDirectory(people);
   for(const tool of labels.flat())names.set(tool.id,tool);
+  const identified=id=>names.get(id)?.inventory_number!=null;
   const render=t=>{
    const tool=names.get(t.tool_id),to=holderName(t.recipient_id),from=holderName(t.sender_id);
    const statuses={requested:'Запрошен',pending:'Ожидает подтверждения',confirmed:'Подтверждена',rejected:'Отклонена',cancelled:'Отменена'};
@@ -686,12 +754,13 @@ async function transferPage(success=''){
    const stamp=confirmed?t.confirmed_at:t.created_at;
    const dateLabel=confirmed?'Получено':'Запрос';
    const dateText=stamp&&!isNaN(Date.parse(stamp))?new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Tallinn',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(stamp)):'';
-   const canAnswer=t.recipient_id===profile.id&&openStatuses.includes(t.status);
-   const canCancel=openStatuses.includes(t.status)&&(profile.role==='admin'||t.sender_id===profile.id);
+   const canAnswer=identified(t.tool_id)&&t.recipient_id===profile.id&&openStatuses.includes(t.status);
+   const canCancel=identified(t.tool_id)&&openStatuses.includes(t.status)&&(profile.role==='admin'||t.sender_id===profile.id);
    return `<article><h3>${E(tool?.name||'Инструмент')} · ${tool?inv(tool):''}</h3><small>${E(from)} → ${E(to)}</small><p>${E(statuses[t.status]||t.status)}</p>${dateText?`<small style="font-size:12px;color:#536579">${E(dateLabel)} · ${E(dateText)}</small>`:""}${t.notes?`<small>${E(t.notes)}</small>`:''}${canAnswer?`<div class="two"><button onclick="answerTransfer('${t.id}',true)">Получил ✓</button><button class="alt" onclick="answerTransfer('${t.id}',false)">Отклонить</button></div>`:''}${canCancel?`<button class="alt" onclick="cancelTransfer('${t.id}')">Отменить запрос</button>`:''}</article>`;
   };
   $('view').innerHTML='<h2>Передачи инструментов</h2><button class="alt" onclick="transferPage()">Обновить</button>'+
     '<small>Подтверждать получение может только адресат.</small>'+
+    (pending.some(item=>!identified(item.tool_id))?'<p role="alert" class="error">Часть инструментов недоступна. Обновите список, чтобы проверить номер перед ответом.</p>':'')+
     '<h3>Открытые запросы · '+pending.length+'</h3>'+
     (pending.map(render).join('')||'<article>Нет открытых запросов.</article>')+
     '<h3>Недавние завершённые</h3>'+
@@ -746,7 +815,18 @@ if(db){
   window.addEventListener('storage',event=>{
     if(profile&&(event.key===writeKey(profile.id)||event.key===null))updateWriteRecovery();
   });
-  db.auth.onAuthStateChange?.(event=>{if(event==='SIGNED_OUT')login()});
+  db.auth.onAuthStateChange?.((event,session)=>{
+    if(event==='SIGNED_OUT')login();
+    else if(sessionUser&&session?.user.id&&session.user.id!==sessionUser)accessChanged();
+  });
+  const recheck=()=>{
+    if(profile&&!document.hidden&&navigator.onLine){
+      // A transient read failure must not discard an unsaved form. Writes recheck independently.
+      verifyAccess().catch(()=>{});
+    }
+  };
+  document.addEventListener('visibilitychange',recheck);
+  window.addEventListener('pageshow',event=>{if(event.persisted)recheck()});
   start();
   setInterval(refreshMaintenanceDay,30000);
   document.addEventListener('visibilitychange',refreshMaintenanceDay);

@@ -80,7 +80,15 @@ restore_backup() {
       cat "$backup/data.sql"
     } | pg -d "$db" --single-transaction -f -
   else
-    pg -d postgres -c 'create role anon; create role authenticated; create role service_role;' || return
+    # pg_dump excludes cluster roles. Supply the 1.2 function owner in this
+    # disposable cluster only, preserving ownership and RLS during restore.
+    pg -d postgres <<'SQL' || return
+create role anon;
+create role authenticated;
+create role service_role;
+create role vekont_history_reader nologin inherit nobypassrls;
+grant authenticated to vekont_history_reader with set false;
+SQL
     if docker_local exec --user postgres -i "$container" pg_restore --list < "$dump" >/dev/null 2>&1; then
       docker_local exec --user postgres -i "$container" pg_restore --exit-on-error --single-transaction -U postgres -d "$db" < "$dump"
     elif [[ $dump == *.sql ]]; then
@@ -93,6 +101,28 @@ restore_backup() {
 # Restore diagnostics may contain row contents. Keep them out of the report.
 if ! restore_backup >/dev/null 2>&1; then
   echo 'Дамп не восстановился в PostgreSQL 17.12. Для полного дампа Supabase может потребоваться локальная Supabase с управляемыми схемами и расширениями.' >&2
+  exit 1
+fi
+
+# Do not certify a 1.2 dump restored with --no-owner and a superuser
+# in place of the RLS-constrained history reader.
+if ! pg -d "$db" >/dev/null 2>&1 <<'SQL'
+do $$
+begin
+  if to_regprocedure('public.get_tool_history_participants(uuid)') is not null
+     and not exists (
+       select 1 from pg_proc p join pg_roles r on r.oid = p.proowner
+       where p.oid = to_regprocedure('vekont_private.tool_history_participants(uuid)')
+         and r.rolname = 'vekont_history_reader' and not r.rolcanlogin
+         and not r.rolsuper and not r.rolbypassrls
+         and pg_has_role(r.oid, 'authenticated', 'USAGE')
+     ) then
+    raise exception 'Unexpected history reader';
+  end if;
+end $$;
+SQL
+then
+  echo 'Проверка остановлена. Проверьте владельца функции истории и права роли vekont_history_reader в копии 1.2.' >&2
   exit 1
 fi
 

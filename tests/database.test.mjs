@@ -46,7 +46,8 @@ test('migration applies RLS to historical names, preserves data and supports rol
       insert into employees values
         ('00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000001', 'Active', true),
         ('00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000002', 'Former', false),
-        ('00000000-0000-0000-0000-000000000013', null, 'Restricted', false);
+        ('00000000-0000-0000-0000-000000000013', null, 'Restricted', false),
+        ('00000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000004', 'Reader', true);
       insert into tools (id, name, holder_id) values
         ('00000000-0000-0000-0000-000000000021', 'Visible', '00000000-0000-0000-0000-000000000011'),
         ('00000000-0000-0000-0000-000000000022', 'Hidden', null);
@@ -83,8 +84,27 @@ test('migration applies RLS to historical names, preserves data and supports rol
     const inserted = await db.query("insert into tools (name, registration_status) values ('Draft', 'draft') returning holder_id");
     assert.deepEqual(inserted.rows, [{holder_id: null}]);
 
-    await db.exec("set fixture.user_id = '00000000-0000-0000-0000-000000000002'");
-    assert.deepEqual((await db.query('select * from public.get_tool_history_participants($1)', [visibleId])).rows, []);
+    // 1.1 submits every editor field together, including both paths, and requests the whole row.
+    const fields = ['name','manufacturer','model','serial_number','serial_note','category',
+      'purchase_date','warranty_until','service_due','notes','registration_status','photo_path','label_photo_path'];
+    const values = ['Legacy','Test','Model','SN',null,'Laser','2026-01-01','2027-01-01',
+      '2027-02-02','From 1.1','complete','fixture/tool.jpg','fixture/label.jpg'];
+    const params = fields.map((_,i)=>'$'+(i+1));
+    const legacy = (await db.query(`insert into tools (${fields}) values (${params}) returning *`, values)).rows[0];
+    const updated = (await db.query(`update tools set (${fields}) = (${params})
+      where id = $${fields.length+1} returning *`, [...values,legacy.id])).rows[0];
+    assert.equal(updated.holder_id,null);
+    assert.deepEqual([updated.photo_path,updated.label_photo_path],values.slice(-2));
+    await db.exec("set fixture.user_id = '00000000-0000-0000-0000-000000000004'");
+    assert.equal((await db.query('select * from public.get_tool_history_participants($1)', [visibleId])).rows.length,2);
+    assert.deepEqual((await db.query("update tools set name='Changed' returning id")).rows,[]);
+    await assert.rejects(db.exec("insert into tools (name) values ('Forbidden')"), {code:'42501'});
+    for (const suffix of ['2','3']) { // Inactive and unlinked accounts.
+      await db.exec(`set fixture.user_id = '00000000-0000-0000-0000-00000000000${suffix}'`);
+      for (const fn of ['public.get_tool_history_participants','vekont_private.tool_history_participants']) {
+        assert.deepEqual((await db.query(`select * from ${fn}($1)`, [visibleId])).rows, []);
+      }
+    }
     await db.exec('reset role; set role anon');
     await assert.rejects(db.query('select * from public.get_tool_history_participants($1)', [visibleId]), {code: '42501'});
     await db.exec('reset role');

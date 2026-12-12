@@ -4,6 +4,17 @@ const tallinnTime = new Intl.DateTimeFormat('ru-RU', {
 });
 const reminderDays = 30;
 
+function eventTimestamp(value) {
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : -Infinity;
+}
+
+function eventTime(value) {
+  const ms = eventTimestamp(value);
+  if (!Number.isFinite(ms)) return 'Дата неизвестна';
+  return `<time datetime="${E(value)}">${E(tallinnTime.format(ms))}</time>`;
+}
+
 function displayDay(day) {
   return day.split('-').reverse().join('.');
 }
@@ -41,12 +52,19 @@ function maintenance(t, today) {
 async function allRows(query, current = () => true) {
   const size = 500;
   const results = [];
+  const pageStarts = new Set();
   while (current()) {
     const offset = results.length;
     const rows = check(await query().range(offset, offset + size - 1));
     if (!current()) return [];
     // PostgREST may cap a page below the requested size.
     if (!rows.length) return results;
+    // A cached or repeated page must not keep issuing requests forever.
+    const first = rows[0].id;
+    if (first != null) {
+      if (pageStarts.has(first)) throw Error('Страница данных повторилась. Обновите список.');
+      pageStarts.add(first);
+    }
     results.push(...rows);
   }
   return [];
@@ -80,7 +98,7 @@ function timeline(t, movements, services, transferNotes = new Map()) {
     note: e.notes
   })));
   events.push({date: t.created_at, title: 'Карточка создана'});
-  return events.sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+  return events.sort((a, b) => eventTimestamp(b.date) - eventTimestamp(a.date));
 }
 
 async function loadToolHistory(tool, output, current) {
@@ -102,7 +120,7 @@ async function loadToolHistory(tool, output, current) {
     const events = timeline(tool, movements.value || [], services.value || [], notes);
     output.innerHTML = (complete ? '' : '<p class="error">Часть истории недоступна.</p><button class="alt" type="button">Повторить загрузку</button>') +
       '<ol class="timeline">' + events.map(e => `<li><h3>${E(e.title)}</h3>
-        <small><time datetime="${E(e.date)}">${E(tallinnTime.format(new Date(e.date)))}</time>${e.employee ? ' · ' + E(name(e.employee)) : ''}</small>
+        <small>${eventTime(e.date)}${e.employee ? ' · ' + E(name(e.employee)) : ''}</small>
         ${e.route ? '<p>' + E(name(e.route.from)) + ' → ' + E(name(e.route.to)) + '</p>' : ''}
         ${e.note ? '<p class="event-note">' + E(e.note) + '</p>' : ''}</li>`).join('') + '</ol>';
     if (!complete) output.querySelector('button').onclick = () => loadToolHistory(tool, output, current);

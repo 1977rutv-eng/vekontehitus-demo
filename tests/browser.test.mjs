@@ -30,7 +30,7 @@ function fakeSupabase(options) {
     details: {transfer_id: 'transfer', from: 'admin', to: 'former'}
   }));
   const state = window.fixture = {
-    employee: {...({admin:account,worker,foreman}[options.role||'admin']), active:!options.inactive}, session: true, failNames: true, historyPages: [], removed: [],
+    employee: {...({admin:account,worker,foreman}[options.role||'admin']), active:!options.inactive}, session: !options.signedOut, userId:'test', failNames: true, historyPages: [], removed: [],
     uploaded: [], cardWrites: [], uploadAttempts:0, failUploadAt: 0, loseWriteResponse: false,
     failCatalog:false, failService:false, serviceEvents:[], reads:[], signed:[], brokenPicture:options.pictures, failQr:options.failQr, rpcs:[],
     tools:[tool,...Array.from({length:inventory},(_,i)=>({...tool,id:'extra'+i,inventory_number:i+2,name:'Дрель '+i})),
@@ -46,7 +46,7 @@ function fakeSupabase(options) {
   };
   const ok = data => ({data});
   const data = table => ({
-    employees:[state.employee], tools:state.tools, tool_history:movements, tool_service_events:state.serviceEvents,
+    employees:state.employee?[state.employee]:[], tools:state.tools, tool_history:movements, tool_service_events:state.serviceEvents,
     transfers:state.transfers
   })[table];
   function query(table) {
@@ -56,11 +56,12 @@ function fakeSupabase(options) {
     let invalidEnum=false;
     const read=async(kind,from=0,to=Infinity)=>{
       state.reads.push({table,kind,fields,from});
+      if(table==='tools'&&kind==='list'&&state.failLabels)return {error:{message:'Нет данных'}};
       if(table==='tools'&&kind==='range'&&state.failCatalog)return {error:{message:'Не удалось обновить каталог'}};
       if(table==='tool_service_events'&&state.failService)return {error:{message:'Сервисный журнал недоступен'}};
       if(invalidEnum)return {error:{code:'22P02',message:'invalid enum input'}};
       if(table==='tool_service_events'&&window.fixtureServiceEvents)state.serviceEvents=await window.fixtureServiceEvents();
-      return ok(rows().slice(from,Math.min(to+1,limit,kind==='range'?from+(options.allPageCap||(table==='transfers'?options.pageCap:null)||500):Infinity)));
+      return ok(structuredClone(rows().slice(from,Math.min(to+1,limit,kind==='range'?from+(options.allPageCap||(table==='transfers'?options.pageCap:null)||500):Infinity))));
     };
     return {
       select(value){fields=value;return this;},
@@ -83,7 +84,7 @@ function fakeSupabase(options) {
         const row=result.data?.[0];
         if(this.payload&&row){
           state.cardWrites.push(this.payload);
-          Object.assign(row,this.payload);
+          Object.assign(rows()[0],this.payload);
         }
         return result.error?result:ok(row||null);
       },
@@ -104,20 +105,29 @@ function fakeSupabase(options) {
       insert(payload){this.payload=payload;return this;},
       single(){
         state.cardWrites.push(this.payload);
-        return Promise.resolve(state.loseWriteResponse?{error:new Error('test response lost')}:ok(tool));
+        const row={...this.payload,id:'created',inventory_number:state.tools.length+1,
+          created_at:new Date().toISOString(),holder_id:null};
+        state.tools.push(row);
+        return Promise.resolve(state.loseWriteResponse?{error:new Error('test response lost')}:ok(structuredClone(row)));
       }
     };
   }
   window.supabase = {createClient: () => ({
     auth: {
-      getSession: async () => ok({session: state.session ? {user: {id: 'test'}} : null}),
+      getSession: async () => ok({session: state.session ? {user: {id: state.userId}} : null}),
+      onAuthStateChange: handler => { window.authChanged=handler; },
+      signInWithPassword: async () => {
+        state.session=true;
+        window.authChanged?.('SIGNED_IN',{user:{id:state.userId}});
+        return ok({});
+      },
       signOut: async () => { state.session = false; return ok(null); }
     },
     from: query,
     rpc: async (name,args) => {
       if (name === 'get_employees') {
         if (state.holdDirectory) await new Promise(resolve => { state.releaseDirectory = resolve; });
-        return ok([account,worker,foreman]);
+        return ok([account,worker,foreman].map(person=>({...person,active:person.id!==state.inactiveRecipient})));
       }
       if(name.endsWith('_tool_transfer')){
         state.rpcs.push({name,args});
@@ -334,6 +344,17 @@ test('photo upload retries only the failed slot, then saves both paths',()=>with
   assert.equal(result.uploadAttempts,3);
   assert.deepEqual([result.cardWrites[0].photo_path,result.cardWrites[0].label_photo_path].sort(),result.uploaded.sort());
   assert.deepEqual(result.removed,[]);
+  await page.locator('#cards article').last().getByRole('button',{name:'Открыть'}).click();
+  await expect(page.locator('#pics img')).toHaveCount(2);
+  assert.deepEqual(await page.evaluate(()=>fixture.signed.sort()),result.uploaded.sort());
+  await page.getByRole('button',{name:'Редактировать'}).click();
+  await page.locator('#name').fill('Новая дрель');
+  await page.locator('#serial_note').fill('Стёрт');
+  await page.getByRole('button',{name:'Завершить регистрацию'}).click();
+  await expect(page.locator('#msg')).toContainText('Сохранено: VE-000002');
+  const saved=await page.evaluate(()=>fixture.tools.at(-1));
+  assert.equal(saved.registration_status,'complete');
+  assert.deepEqual([saved.photo_path,saved.label_photo_path].sort(),result.uploaded.sort());
 }));
 
 test('interrupted card write keeps uploaded photo and blocks repeats after reload',()=>withPage({},async page=>{
@@ -617,3 +638,182 @@ test('manifest and Apple touch icon reference valid PNG assets of the declared s
     assert.equal(png.readUInt32BE(16) + 'x' + png.readUInt32BE(20), sizes);
   }
 });
+
+test('changing accounts clears the old profile, photos and editor, even during a session refresh',()=>withPage({},async page=>{
+  await page.goto(origin);
+  await openTool(page);
+  await page.getByRole('button',{name:'Редактировать'}).click();
+  await page.evaluate(()=>window.authChanged('TOKEN_REFRESHED',{user:{id:'test'}}));
+  await expect(page.locator('#name')).toHaveValue('Лазер');
+  await page.evaluate(()=>window.authChanged('SIGNED_IN',{user:{id:'another'}}));
+  await expect(page.locator('#nav')).toBeHidden();
+  assert.deepEqual(await page.evaluate(()=>[profile,tools.length,fullCards.size,employees.size,editorSnapshot]),[null,0,0,0,null]);
+}));
+
+test('deactivation after login stops uploads and card writes',()=>withPage({},async page=>{
+  await page.goto(origin);
+  await page.getByRole('button',{name:'Добавить инструмент'}).click();
+  await page.locator('#photogal').setInputFiles({name:'image.png',mimeType:'image/png',buffer:files.get('icon-180.png')});
+  await page.evaluate(()=>{fixture.employee.active=false});
+  await page.getByRole('button',{name:'Сохранить черновик'}).click();
+  await expect(page.locator('#nav')).toBeHidden();
+  assert.deepEqual(await page.evaluate(()=>[fixture.uploadAttempts,fixture.cardWrites.length]),[0,0]);
+}));
+
+test('concurrent edits cannot complete a draft without a serial or invalidate warranty dates',()=>withPage({
+  extraTools:[{name:'Дрель',registration_status:'draft',purchase_date:'2026-01-01',warranty_until:'2027-01-01'}]
+},async page=>{
+  await page.goto(origin);
+  const edit=async()=>{
+    await page.locator('#cards article').last().getByRole('button',{name:'Открыть'}).click();
+    await page.getByRole('button',{name:'Редактировать'}).click();
+  };
+  await edit();
+  await page.evaluate(()=>{fixture.tools[1].serial_number=null});
+  await page.getByRole('button',{name:'Завершить регистрацию'}).click();
+  await expect(page.locator('#msg')).toContainText('Карточка изменилась');
+  await page.getByRole('button',{name:'Инструменты'}).click();
+  await edit();
+  await page.getByText('Покупка, гарантия и обслуживание').click();
+  await page.locator('#warranty_until').fill('2026-05-01');
+  await page.evaluate(()=>{fixture.tools[1].purchase_date='2026-06-01'});
+  await page.getByRole('button',{name:'Сохранить черновик'}).click();
+  await expect(page.locator('#msg')).toContainText('Карточка изменилась');
+  assert.deepEqual(await page.evaluate(()=>fixture.cardWrites),[]);
+}));
+
+test('unidentified incoming tool requires a successful refresh before confirmation',()=>withPage({
+  role:'worker',pending:true
+},async page=>{
+  await page.goto(origin);
+  await expect(page.locator('#cards article')).toHaveCount(1);
+  await page.evaluate(()=>{fixture.failLabels=true});
+  await transfersPage(page);
+  await expect(page.getByText('Открытые запросы · 1')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Получил'})).toHaveCount(0);
+  await page.evaluate(()=>{fixture.failLabels=false});
+  await page.getByRole('button',{name:'Обновить'}).click();
+  await expect(page.getByRole('button',{name:'Получил'})).toBeVisible();
+}));
+
+test('worker accepts a tool and requests its return to the admin, who confirms',()=>withPage({
+  role:'worker',pending:true
+},async page=>{
+  await page.goto(origin);
+  await transfersPage(page);
+  await page.getByRole('button',{name:'Получил'}).click();
+  await expect(page.locator('#msg')).toContainText('Получение подтверждено');
+  await page.getByRole('button',{name:'Инструменты'}).click();
+  await openTool(page);
+  await page.evaluate(()=>{fixture.inactiveRecipient='foreman'});
+  await page.getByRole('button',{name:'Передать инструмент'}).click();
+  await expect(page.locator('#transferRecipient option')).toHaveCount(2);
+  await page.locator('#transferRecipient').selectOption('admin');
+  await page.getByRole('button',{name:'Отправить на подтверждение'}).click();
+  await expect(page.getByText('Открытые запросы · 1')).toBeVisible();
+  assert.equal(await page.evaluate(()=>fixture.tools[0].holder_id),'worker');
+  await page.getByRole('button',{name:'Профиль'}).click();
+  await page.getByRole('button',{name:'Выйти'}).click();
+  await page.evaluate(()=>{fixture.employee={id:'admin',name:'Администратор',role:'admin',active:true};fixture.userId='admin-user'});
+  await page.locator('#email').fill('admin@example.test');
+  await page.locator('#password').fill('test');
+  await page.getByRole('button',{name:'Войти'}).click();
+  await transfersPage(page);
+  await page.getByRole('button',{name:'Получил'}).click();
+  await expect(page.getByText('Открытые запросы · 0')).toBeVisible();
+  assert.equal(await page.evaluate(()=>fixture.tools[0].holder_id),'admin');
+}));
+
+for(const {engine,device,executablePath} of engines.filter(entry=>entry.device==='iPhone 12')){
+  test(engine.name()+' / iPhone · QR login, narrow layout, visible validation and Hilti round trip',async()=>{
+    const browser=await engine.launch({executablePath});
+    try{
+      const page=await newPage(browser,devices[device],{signedOut:true,extraTools:[{name:'Л'.repeat(90)}]});
+      await page.setViewportSize({width:320,height:568});
+      const fits=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
+        [...document.querySelectorAll('nav button')].every(b=>b.scrollWidth<=b.clientWidth)),true);
+      await page.goto(origin+'/?tool=VE-000002');
+      await expect(page.locator('#email')).toBeVisible();
+      assert.equal(await page.evaluate(()=>fixture.reads.length),0);
+      await page.locator('#email').fill('test@example.test');
+      await page.locator('#password').fill('test');
+      await page.getByRole('button',{name:'Войти'}).click();
+      await expect(page.getByRole('heading',{name:'VE-000002'})).toBeVisible();
+      await fits();
+      await page.getByRole('button',{name:'Редактировать'}).click();
+      await page.locator('#name').fill('');
+      await page.getByRole('button',{name:'Сохранить изменения'}).click();
+      await expect(page.locator('#msg')).toContainText('Для завершения');
+      await expect(page.locator('#msg')).toBeInViewport();
+      await page.getByRole('button',{name:'Назад',exact:true}).click();
+      await page.getByRole('button',{name:'Состояние и ремонт'}).click();
+      page.on('dialog',dialog=>dialog.accept());
+      await page.getByRole('button',{name:'Сдать в сервис Hilti'}).click();
+      await expect(page.getByRole('button',{name:'Сдать в сервис Hilti'})).toBeDisabled();
+      await page.getByRole('button',{name:'Забрал из сервиса'}).click();
+      await expect(page.getByRole('button',{name:'Забрал из сервиса'})).toBeDisabled();
+      assert.deepEqual(await page.evaluate(()=>fixture.serviceEvents.map(e=>[e.tool_id,e.status])),[['custom0','working'],['custom0','service']]);
+      await page.getByRole('button',{name:'Назад',exact:true}).click();
+      await page.getByText('История инструмента',{exact:true}).click();
+      await expect(page.locator('.timeline')).toContainText('Сдан в Hilti');
+      await expect(page.locator('.timeline')).toContainText('Забран из сервиса, исправен');
+      await fits();
+    }finally{await browser.close()}
+  });
+}
+
+test('partial legacy dates preserve history, Tallinn summer time and the 30-day reminder',()=>withPage({
+  extraTools:[{name:'Лазер 2',service_due:'2026-07-31',created_at:null},{name:'Лазер 3',service_due:'2026-08-01'}]
+},async page=>{
+  await page.clock.setFixedTime(new Date('2026-06-30T21:05:00Z'));
+  await page.goto(origin);
+  await page.locator('#maintenanceFilter').selectOption('soon');
+  await expect(page.locator('#cards article')).toHaveCount(1);
+  await page.evaluate(()=>{
+    fixture.failNames=false;
+    fixture.serviceEvents=[
+      {id:'a',tool_id:'custom0',status:'working',created_at:'2026-06-30T21:01:02Z',notes:'Осмотр'},
+      {id:'b',tool_id:'custom0',status:'broken',created_at:'invalid',notes:'Старая запись'}
+    ];
+  });
+  await openTool(page);
+  await page.getByText('История инструмента',{exact:true}).click();
+  await expect(page.locator('.timeline li')).toHaveCount(3);
+  await expect(page.locator('.timeline time').first()).toContainText(/01\.07\.2026.*00:01:02/);
+  await expect(page.locator('.timeline')).toContainText('Старая запись');
+  await expect(page.locator('.timeline')).not.toContainText('1970');
+  await page.getByRole('button',{name:'Состояние и ремонт'}).click();
+  await expect(page.locator('#view')).toContainText('Дата неизвестна');
+}));
+
+test('a repeated page cannot leave the catalog loading indefinitely',()=>withPage({},async page=>{
+  await page.goto(origin);
+  await expect(page.locator('#cards article')).toHaveCount(1);
+  const result=await page.evaluate(async()=>{
+    let calls=0;
+    try{
+      await allRows(()=>({range:async()=>({data:++calls<=3?[{id:'one'}]:[]})}));
+      return 'unexpected success';
+    }catch{return calls}
+  });
+  assert.equal(result,2);
+}));
+
+test('discarding an unreadable replacement preserves existing photos and unsaved edits',()=>withPage({pictures:true},async page=>{
+  await page.goto(origin);
+  await openTool(page);
+  await page.getByRole('button',{name:'Редактировать'}).click();
+  await page.locator('#model').fill('Сохранить правку');
+  await page.locator('#photogal').setInputFiles({name:'broken.jpg',mimeType:'image/jpeg',buffer:Buffer.from('bad')});
+  const save=page.getByRole('button',{name:'Сохранить изменения'});
+  await save.click();
+  await expect(page.locator('#photoupload')).toContainText('замените');
+  await page.getByRole('button',{name:'Отменить выбор · Фото инструмента'}).click();
+  await save.click();
+  await expect(page.locator('#msg')).toContainText('Сохранено');
+  const data=await page.evaluate(()=>fixture);
+  assert.deepEqual(data.cardWrites,[{model:'Сохранить правку'}]);
+  assert.deepEqual([data.tools[0].photo_path,data.tools[0].label_photo_path],['fixture/tool.jpg','fixture/label.jpg']);
+  assert.equal(data.uploadAttempts,0);
+  assert.deepEqual(data.removed,[]);
+}));

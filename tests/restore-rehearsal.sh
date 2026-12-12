@@ -182,3 +182,22 @@ release_acl > "$scratch/acl-after"
 cmp "$scratch/acl-before" "$scratch/acl-after"
 verify_photos
 echo 'RELEASE MIGRATION AND ROLLBACK PASSED (including write made after migration)'
+
+# A PostgreSQL archive does not contain cluster roles. Also exercise backups
+# made after 1.2, including the owner and ACLs of the RLS history function.
+pg -d vekont_source -f - < "$repo/supabase/migrations/$migration"
+mkdir "$scratch/after-release"
+cp -R "$scratch/source" "$scratch/after-release/tool-photos"
+docker_local exec "$container" pg_dump -U postgres -Fc -d vekont_source > "$scratch/after-release/vekont.dump"
+bash "$repo/tests/check-laptop-backup.sh" "$scratch/after-release"
+echo 'POST-MIGRATION BACKUP PASSED'
+
+mkdir "$scratch/no-owner"
+cp -R "$scratch/source" "$scratch/no-owner/tool-photos"
+docker_local exec "$container" pg_dump -U postgres --no-owner -Fp -d vekont_source > "$scratch/no-owner/vekont.sql"
+if bash "$repo/tests/check-laptop-backup.sh" "$scratch/no-owner" > "$scratch/no-owner.log" 2>&1; then
+  echo 'Laptop checker accepted a 1.2 history function owned by a superuser' >&2
+  exit 1
+fi
+grep -Fq 'vekont_history_reader' "$scratch/no-owner.log"
+echo 'INCORRECT HISTORY OWNER DETECTED'
