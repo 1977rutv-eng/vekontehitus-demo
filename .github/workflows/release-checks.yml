@@ -32,3 +32,5 @@ jobs:
           TEST_WEBKIT: '1'
       - run: bash -n tests/restore-rehearsal.sh && bash -n tests/check-laptop-backup.sh
       - run: bash tests/restore-rehearsal.sh
+      - name: Изолированные Auth, PostgREST, Storage и восстановление тестовой модели
+        run: bash tests/server/run.sh
