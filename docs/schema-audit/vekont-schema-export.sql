@@ -120,9 +120,10 @@ grants AS (
   CROSS JOIN LATERAL pg_catalog.aclexplode(COALESCE(a.explicit_acl,a.fallback_acl)) g
 ),
 role_seeds(oid) AS (
-  SELECT owner_oid FROM acl_sources WHERE kind <> 'default_acl'
-  UNION SELECT grantor FROM grants WHERE kind <> 'default_acl'
-  UNION SELECT grantee FROM grants WHERE kind <> 'default_acl'
+  -- Include owners and grantees that only occur in ALTER DEFAULT PRIVILEGES.
+  SELECT owner_oid FROM acl_sources
+  UNION SELECT grantor FROM grants
+  UNION SELECT grantee FROM grants
   UNION SELECT pg_catalog.unnest(polroles) FROM policies
   UNION SELECT r.oid FROM pg_catalog.pg_roles r CROSS JOIN settings s
         WHERE r.rolname::text = ANY(s.known_roles)
